@@ -1,0 +1,121 @@
+# BassBoost — edição profissional
+
+Painel offline para Windows 11 x64, Electron 44 e Equalizer APO. Não reproduz música: controla o volume mestre e gera filtros para o áudio do sistema.
+
+**Abra o atalho `BassBoost` na Área de Trabalho ou `dist\win-unpacked\BassBoost.exe`.** Mantenha a pasta `win-unpacked` inteira. Esse pacote inclui o Electron e não exige Node.js.
+
+Ao minimizar, o BassBoost fica na bandeja do sistema, perto do relógio (o Windows pode colocá-lo no menu da seta). Clique no ícone para reabrir; o botão direito oferece **Abrir BassBoost** e **Sair**. O botão X continua encerrando o programa.
+
+O arquivo `dist\BassBoost.exe` que já existia é o portátil antigo da v1 e **não contém esta edição**. Ele foi preservado. `npm run dist` pode gerar outro portátil, mas essa compactação é opcional e não foi repetida nesta entrega.
+
+## Preparar o Equalizer APO
+
+1. Instale o [Equalizer APO oficial](https://sourceforge.net/projects/equalizerapo/).
+2. No **Device Selector** (ou **Configurator** em versões anteriores), habilite a saída de reprodução usada e reinicie o Windows quando solicitado.
+3. Esta edição reutiliza o `Include: bassboost.txt` já existente no `config.txt`. O aplicativo apenas verifica essa integração; **não reescreve o config do usuário nem comenta a demonstração do APO**. Se a linha estiver ausente, faça backup e acrescente-a manualmente antes de clicar em **Verificar novamente**.
+4. Se houver falta de acesso aos arquivos próprios do BassBoost, o overlay oferece **Conceder permissão**. O UAC concede modificação na pasta de configuração ao usuário atual. Não é necessário abrir o aplicativo como administrador em toda execução.
+
+O status ativo confirma a gravação dos filtros, não uma medição do som. O APO precisa estar habilitado na saída; ASIO, áudio exclusivo/raw e determinados drivers podem ignorar seus efeitos. Filtros existentes antes do Include continuam participando do resultado. Diretivas `Device`, `Channel`, `Stage` e `If` herdadas também podem restringir a aplicação.
+
+**Microfone:** a documentação do APO inclui `capture` no escopo padrão. Portanto, sem escopo de dispositivo/estágio, o Include pode afetar um microfone que também tenha o APO habilitado. Isso é um risco identificado pela documentação, ainda não verificado por captura ou Benchmark nesta edição. Nenhuma alteração automática de `Stage` ou `Device` foi feita.
+
+## Knobs e atalhos
+
+- **Arraste em círculo:** o ponteiro acompanha o ângulo relativo ao ponto segurado. Clicar não salta o valor. O arrasto vertical deixou de ser o padrão; à direita do centro, subir reduz o valor; à esquerda, subir aumenta.
+- Segure **Shift** para um quarto da sensibilidade e para desativar o encaixe do volume em 100%. Sem Shift, a faixa 98–102% encaixa em 100%.
+- Roda do mouse, setas e `Home`/`End` continuam disponíveis. Duplo clique restaura grave +6 dB ou o volume lido na abertura.
+- **GRAVE:** 0 a +18 dB, passo 0,5. **VOLUME:** 0–100% controla o Windows; 100–200% mantém o Windows em 100% e acrescenta 0 a +10 dB.
+- Com a janela focada, `B` alterna BYPASS e `R` restaura o grave. `↑`/`↓` fora dos knobs mudam o volume em 5 pontos. Campos de entrada não acionam esses atalhos.
+- **BYPASS global** remove todos os efeitos próprios do BassBoost: grave, EQ profissional, preamp extra, canais, ambiente e qualquer inclusão de pitch. O volume mestre continua funcionando.
+
+## EQ profissional
+
+O painel contém dez bandas ISO de 31,5 Hz a 16 kHz (±12 dB, passo 0,5, Q 1,41) e até dez bandas paramétricas PK/LSC/HSC, com frequência de 20 Hz a 20 kHz, ganho ±18 dB e Q 0,1–10. Há Sub (30–80 Hz), Punch (80–200 Hz), médios em 1 kHz, agudos em 8 kHz, HPF, LPF e preamp manual de −20 a +6 dB.
+
+Com os controles novos neutros, o arquivo gerado é idêntico ao da v1, byte a byte. O preamp total inclui boost, proteção de grave, ajuste manual, compensação conservadora dos filtros novos e atenuação do pico do ambiente. Filtros com Fc ≥ 0,45 × taxa de amostragem são omitidos. A curva usa a taxa do dispositivo e mostra EQ e preamp; o ganho calculado da sala aparece separadamente como número.
+
+**Proteção não é limiter.** Não há garantia de ausência de clipping. Com os controles novos neutros, grave +18 dB e volume 200%, a fórmula legada dá preamp −3,5 dB, mas os filtros ainda podem atingir aproximadamente +20,9 dB em 51 Hz. Reduza grave/volume ao ouvir distorção. A curva é uma simulação; não captura nem mede o áudio real.
+
+## Canais
+
+O formato vem de `IAudioClient::GetMixFormat`, sem abrir stream, lido ao iniciar e ao trocar de dispositivo. A máquina verificada informou **estéreo, 2 canais, 48 kHz, máscara 3**. O painel desabilita 5.1, 7.1, LFE e canais inexistentes quando o dispositivo não os oferece. “5.2” é tratado como 5.1: não é um layout adicional do Windows/APO.
+
+Mono, largura de 0–100% e balanço estão implementados. Mono/largura usam somente coeficientes positivos em `Copy`; sua aplicação no APO real permanece **não verificada**. O balanço atenua um dos lados por `Channel`/`Preamp`. Seleções de canais são protegidas por quantidade disponível e encerradas com `Channel: all`. 5.1/7.1 não foram testados em hardware multicanal. Não há 7.1 virtual em fone estéreo nem compressor/limitador.
+
+## Ambientes
+
+Presets sintéticos disponíveis: **Pedreira** (35%), **Ambiente fechado** (30%), **Ópera** (40%) e **Catedral** (30%, cauda truncada em 4 s). São inspirações ajustáveis de ouvido, não medições de salas reais.
+
+As IRs são WAV float32 estéreo, calculadas com ruído de semente fixa, oito bandas de oitava, reflexões e fade-out. Taxas suportadas: **44,1, 48 e 96 kHz**. A intensidade recombina o impulso seco e a cauda; **Nenhum** ou 0% remove a convolução e sua atenuação. Em mono ou taxa sem IR, o ambiente não atua e a interface informa o motivo.
+
+A geração ocorre em worker thread, com cache da cauda e debounce. O app grava primeiro um WAV novo, depois o config atômico; só remove IRs não referenciadas após o commit. **A IR em uso permanece ao fechar**, pois o APO mantém o efeito. Não apague esse WAV enquanto o arquivo `bassboost.txt` o referenciar.
+
+Os testes numéricos confirmam RT60 dos três presets principais em L/R nas três taxas, usando Schroeder T20 ×3, dentro de ±15% em 125/500/2000 Hz e ±25% em 4000 Hz. Isso não valida o caminho real de áudio. **`Convolution` dentro de `If`, latência e carga de CPU do APO com IR de 4 s não foram verificados**: o teste necessário altera temporariamente os filtros do sistema e aguarda confirmação de que o áudio está pausado. Até lá, só a IR da taxa atual é gerada, com regeneração após mudança de taxa; o painel mantém o aviso de não verificado.
+
+## Afinação 432 Hz
+
+A interpretação é A=440 → A=432 Hz (−31,77 cents, razão 0,981818), sem mudar o sample rate. Microfone e saída têm controles independentes, porém **ambos estão Indisponíveis** nesta instalação: a pasta `VSTPlugins` não contém plugin VST2 x64 com export `VSTPluginMain` e não existe medição aprovada de 432 ±1,5 Hz.
+
+O validador de PE está implementado e testado sem executar DLLs. Nenhum plugin foi baixado ou instalado, nenhuma linha VST foi ativada e nenhum `pitch432.txt` ativo foi criado. Um candidato exige autorização para instalação manual em `VSTPlugins`, confirmação dos parâmetros e teste offline com referência 440 Hz. O microfone só poderia chegar a “aplicado, não verificado” após os demais portões; confirmação real exigiria captura consentida, sem gravar em disco. Qualidade, latência não compensada e possível eco com “Ouvir este dispositivo” permanecem não avaliados.
+
+## Preferências, arquivos e desativação
+
+`settings.json` conserva somente `bass`, `boostDb`, `bypass` e `protecao`. O estado novo, global e versionado, fica em `pro.json`, na mesma pasta `app.getPath('userData')` (normalmente `%APPDATA%\BassBoost`). Valores inválidos voltam aos padrões; ações IPC rejeitam números, enums, tamanho e chaves inesperados.
+
+A interface recebe eventos de estado em vez de consultar a cada 300 ms. O Windows é consultado a cada 2 s; mudanças de dispositivo também atualizam o formato. A abertura não aumenta o volume mestre e remove boost salvo se o Windows estiver abaixo de 100%.
+
+Para desativar, ligue **BYPASS antes de fechar**. Remover manualmente apenas `Include: bassboost.txt` também desconecta os efeitos próprios. Fechar o app não desativa o APO nem restaura o volume mestre. Esta edição não muda o `config.txt` automaticamente e não desfaz comentários feitos pela versão anterior.
+
+Arquivos de áudio próprios: `config/bassboost.txt`, `config/bassboost-ir/` e, somente após um portão de pitch aprovado em uma implementação futura, `config/pitch432.txt`. A gravação é atômica, com debounce e retry limitado para bloqueios transitórios do Windows; nunca remove o destino antes de substituir.
+
+## Abrir, gerar e criar o atalho
+
+`iniciar.bat` abre o Electron diretamente com `start` e fecha o CMD. O console pode piscar por um instante; **o `.lnk` é a opção sem console**. Node/npm e instalação são exigidos somente se faltar `node_modules\electron\dist\electron.exe`. Instalação inicial precisa de internet; o runtime e o build desta entrega usam dependências locais.
+
+```powershell
+npm.cmd run icone
+npm.cmd run dist:dir
+npm.cmd run atalho
+```
+
+O atalho é criado na Área de Trabalho resolvida pelo Windows, com ícone próprio, diretório de trabalho e descrição. Ele prefere `dist\win-unpacked\BassBoost.exe` apenas se `app.asar` for pelo menos tão novo quanto todos os fontes de runtime e o ícone. Caso contrário, usa `node_modules\electron\dist\electron.exe` com a raiz do projeto como argumento. O portátil só é elegível se também for atual. O script lê os campos do `.lnk` de volta para confirmar o resultado.
+
+**Mover a pasta ou rodar `npm run dist` pode quebrar ou desatualizar o `.lnk`: recrie com `npm run atalho`.** O BAT cria o atalho apenas enquanto faltar `.cache\atalho.txt`. O build tem ícone próprio, mas não possui assinatura digital.
+
+Outros comandos:
+
+```powershell
+npm.cmd install                  # somente instalação inicial/reparo, com internet
+npm.cmd start                    # desenvolvimento
+npm.cmd test
+npm.cmd run test:ui
+node tests/package-check.cjs
+node tests/asar-check.cjs         # worker empacotado com config de teste isolado
+node tests/measure-baseline.cjs after-pro.json
+npm.cmd run dist                 # portátil opcional, compactação mais lenta
+```
+
+Os testes de UI usam APO, volume e userData isolados dentro do projeto. A medição de startup faz somente leituras reais do volume. Não execute `tests/portable-smoke.cjs` da v1 para validar esta edição: ele aponta para o portátil antigo e inicia o app real. Os caches ficam em `.cache/`; a pasta de cache antiga externa foi preservada sem uso pelos novos comandos.
+
+## Estrutura e escopo entregue
+
+```text
+main.js, preload.js                  janela, IPC e push de estado
+system-audio.js, volume-bridge.ps1    controller, APO e Core Audio
+pro-state.js, audio-math.js           validação, EQ e matemática dos knobs
+ir-dsp.js, ir-store.js, ir-worker.js   IR, WAV/FFT, cache e worker
+vst-validator.js                     inspeção PE e detecção de plugin
+index.html, styles.css, app.js        interface em pt-BR
+build/icon.ico                       sete imagens PNG, 16 a 256 px
+scripts/gerar-icone.cjs, build.cjs     ícone e empacotamento
+iniciar.bat, criar-atalho.ps1          abertura e atalho
+package.json, package-lock.json, .npmrc
+tests/, qa-artifacts/, README.md, QA.md
+dist/win-unpacked/                   pacote atualizado completo
+```
+
+Extras não incluídos: presets JSON/importação/exportação, A/B, delay, mudo/solo por canal e ambientes Estádio, Casa de show, Cinema, Banheiro e Voz/podcast. O núcleo profissional, knobs circulares, empacotamento, canais e ambientes descritos estão implementados; os portões sem evidência continuam declarados como indisponíveis/não verificados.
+
+Resultados, medições antes/depois e caminho efetivo do atalho: **[QA.md](QA.md)**.
+
+Referências: [configuração e escopos do Equalizer APO](https://sourceforge.net/p/equalizerapo/wiki/Configuration%20reference/), [Core Audio](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nn-endpointvolume-iaudioendpointvolume), [GetMixFormat](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-getmixformat), [biquads W3C](https://www.w3.org/TR/audio-eq-cookbook/).

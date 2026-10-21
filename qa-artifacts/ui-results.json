@@ -1,0 +1,25 @@
+{
+  "date": "2026-10-21",
+  "platform": "win32",
+  "electron": "44.7.2",
+  "checks": [
+    "janela 820×560, mínimo 680×480, isolamento e nove métodos públicos validados",
+    "layout normal sem overflow e canvas desenhado",
+    "knob GRAVE: foco, setas, roda, giro relativo de 90° e duplo clique",
+    "knob VOLUME: teclado, roda, giro de 90°, reset e faixa de boost",
+    "gesto circular: limites, saída do botão, lados, centro, Shift e clique sem salto",
+    "BYPASS, proteção e atalhos globais B/R/↑/↓",
+    "EQ gráfico: dez bandas, edição rápida preserva estado e campos não acionam atalhos",
+    "EQ paramétrico: editar, limitar a dez bandas e remover sem perda",
+    "canais reais: estéreo, mono, balanço, largura e guardas 5.1/7.1/LFE",
+    "ambiente: preset, intensidade padrão, IR de fixture e aviso de não verificado",
+    "432 Hz indisponível com motivo; formato mono/16 kHz suspende canais e sala via push",
+    "IPC rejeita entradas inválidas e CSP bloqueia rede",
+    "layout mínimo 680×480 sem overflow",
+    "ready: sem erros JavaScript/diálogos inesperados",
+    "APO ausente: instruções, foco preso ao diálogo, ESC e volume limitado a 100%",
+    "missing: sem erros JavaScript/diálogos inesperados",
+    "permissão: aviso, ação única simulada e retorno ao painel ativo",
+    "permission: sem erros JavaScript/diálogos inesperados"
+  ]
+}

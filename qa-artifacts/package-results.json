@@ -1,0 +1,43 @@
+{
+  "executablePath": "dist\\win-unpacked\\BassBoost.exe",
+  "files": [
+    "/app.js",
+    "/audio-math.js",
+    "/index.html",
+    "/ir-dsp.js",
+    "/ir-store.js",
+    "/ir-worker.js",
+    "/main.js",
+    "/package.json",
+    "/preload.js",
+    "/pro-state.js",
+    "/styles.css",
+    "/system-audio.js",
+    "/volume-bridge.ps1",
+    "/vst-validator.js"
+  ],
+  "executableBytes": 245590016,
+  "sha256": "45ffd72ee08dccc1b07043145501f718a508e0873acd98431da17a6d9d046d59",
+  "asarSha256": "8adc7924ca5075bdf7e6b1b897d790c4cd486b5fa2695480557325d823395241",
+  "icon": {
+    "verifiedInExecutableResources": true,
+    "pngSizes": [
+      16,
+      24,
+      32,
+      48,
+      64,
+      128,
+      256
+    ]
+  },
+  "locales": [
+    "en-US.pak",
+    "pt-BR.pak"
+  ],
+  "legacyPortable": {
+    "path": "dist/BassBoost.exe",
+    "current": false,
+    "verified": false
+  }
+}

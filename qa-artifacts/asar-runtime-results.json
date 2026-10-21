@@ -1,0 +1,16 @@
+{
+  "asar": "dist\\win-unpacked\\resources\\app.asar",
+  "workerFromAsar": true,
+  "irExistsAfterClose": true,
+  "wavFrames": 28896,
+  "wavSampleRate": 48000,
+  "configPreserved": true,
+  "realBridgeReadOnly": true,
+  "realFormat": {
+    "channels": 2,
+    "sampleRate": 48000,
+    "channelMask": 3
+  },
+  "volumeWrites": 0,
+  "liveApoWrites": 0
+}

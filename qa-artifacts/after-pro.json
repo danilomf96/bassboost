@@ -1,0 +1,182 @@
+{
+  "measuredAt": "2026-10-21T16:33:26.043Z",
+  "timeZone": "America/Sao_Paulo",
+  "methodology": {
+    "bridge": "Five sequential fresh WindowsVolumeBridge instances. performance.now immediately before await bridge.get until first valid volume reply; includes PowerShell spawn, Add-Type, COM read and JSON reply. Each process closed before next run. No volume writes.",
+    "ipc": "Production renderer/preload/main in visible Electron window; existing electron-harness substitutes bridge and APO with fixtures. Count real ipcMain handler invocations for bassboost:getStatus over 60 seconds of idle. No test calls to getStatus during interval.",
+    "size": "Recursive regular-file byte sum of existing dist/win-unpacked; executable and locales measured separately. No rebuild in baseline.",
+    "filesystem": "TEMP/TMP, userData, crashDumps and config fixtures remain under tests/.work. Runtime sources hashed before and after."
+  },
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "osRelease": "10.0.26200",
+    "node": "v24.18.0",
+    "electron": "44.7.2",
+    "cpuModel": "Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz",
+    "logicalCpus": 8,
+    "totalMemoryBytes": 8494747648,
+    "freeMemoryBytesAtStart": 630345728
+  },
+  "tests": {
+    "command": "npm.cmd --offline --no-update-notifier --cache .\\.cache\\npm-baseline test",
+    "log": "qa-artifacts/after-pro-tests.log",
+    "tests": 65,
+    "pass": 65,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "sourceHashes": {
+    "main.js": "d0ad26fb14cc4a7cdff0f1a578595ca00ae3b0fbbe9339e01027b033a9af1e24",
+    "preload.js": "427ae4f87bc3b3b8a89ed5a6de81a5d62d8bd1ddd87f53f80023fc98eba7e3c4",
+    "system-audio.js": "5dab2feb4dae93e77a76845704c8eea2d7110821d27eec7b183aa489c1ecd63d",
+    "volume-bridge.ps1": "3dd54525ff3955aec55ba305cacd7466e17cad6bd10185f4a780f62becbf10c0",
+    "audio-math.js": "29347b1cc1713ba6d2d2a5b14aa45f3d1d224d66cf5c1a63db9b9b330a82d926",
+    "pro-state.js": "07b5bc52b5d4cdf652704f5982f7167b6883a13d985552b6bc5035974a86d93a",
+    "ir-dsp.js": "dce328a5d3b133ac29a6fd81b3ac12905216295707d3eb27c28d6b368bd3e540",
+    "ir-worker.js": "b8b3022e7610f0c1f5f33e947ce27d3d3516bef1cad2d7fca13fa3a9b4866132",
+    "ir-store.js": "182ef47f6c21c0a4d0f82200d61d0d5e42b3514ff56f1ef6e7551c48b137b36d",
+    "vst-validator.js": "b65ca376774f5a30951019fb787da46ba543addda44b8d0a8d361e24c8cfcb3c",
+    "index.html": "485fdcdc65c92cc22be3c4cd84f2748029d8804bc3c83b29b737831a5e3f76ae",
+    "styles.css": "f88d71283781d07fd8997347e23f1522fd3a366f287dfc803ae5b80de315aa6d",
+    "app.js": "219f3471a66d44405955e76f3018f978eacc2d75d7193c4eb6ea4510a4fd1206",
+    "package.json": "4cc43917da5bdcb6ec2c8d1e5660e9b763bdbe809f66602ca615cba304a73240"
+  },
+  "bridgeStartup": {
+    "runs": [
+      {
+        "run": 1,
+        "elapsedMs": 2573.6025,
+        "pid": 18824
+      },
+      {
+        "run": 2,
+        "elapsedMs": 773.7499999999995,
+        "pid": 7424
+      },
+      {
+        "run": 3,
+        "elapsedMs": 716.8244999999997,
+        "pid": 3136
+      },
+      {
+        "run": 4,
+        "elapsedMs": 719.7915999999996,
+        "pid": 12672
+      },
+      {
+        "run": 5,
+        "elapsedMs": 965.2340999999997,
+        "pid": 18700
+      }
+    ],
+    "medianMs": 773.7499999999995
+  },
+  "package": {
+    "winUnpacked": {
+      "bytes": 335618590,
+      "files": 22,
+      "megabytes": 335.61859,
+      "mebibytes": 320.0708293914795
+    },
+    "executableBytes": 245590016,
+    "locales": {
+      "bytes": 1283583,
+      "files": 2,
+      "megabytes": 1.283583,
+      "mebibytes": 1.2241201400756836
+    },
+    "localeFiles": [
+      "en-US.pak",
+      "pt-BR.pak"
+    ],
+    "asarModifiedAt": "2026-10-21T16:30:01.370Z"
+  },
+  "bridgeScript": {
+    "utf16CodeUnits": 8460
+  },
+  "neutralConfig": "Preamp: -4.5 dB\r\nFilter: ON LSC Fc 100 Hz Gain 6 dB\r\nFilter: ON PK Fc 55 Hz Gain 3 dB Q 1.0\r\n",
+  "idle": {
+    "durationMs": 60152.1256,
+    "ipcGetStatusCalls": 0,
+    "ipcGetStatusPerMinute": 0,
+    "bridgeGetCalls": 30,
+    "bridgeGetPerMinute": 29.924129563926833,
+    "controllerStatusEvents": 0,
+    "startWindow": {
+      "visible": true,
+      "focused": true
+    },
+    "endWindow": {
+      "visible": true,
+      "focused": true
+    },
+    "visibilitySamples": [
+      {
+        "timestamp": 7380.83,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 12398.407,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 17408.1366,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 22418.5491,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 27436.696,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 32442.5092,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 37454.0399,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 42458.4569,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 47466.7698,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 52484.0204,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 57492.9406,
+        "visible": true,
+        "minimized": false
+      },
+      {
+        "timestamp": 62511.847,
+        "visible": true,
+        "minimized": false
+      }
+    ],
+    "windowVisibleThroughout": true,
+    "pageErrors": []
+  },
+  "runtimeUnchanged": true
+}

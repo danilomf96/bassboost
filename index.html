@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>BassBoost</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="pro-state.js" defer></script>
+    <script src="audio-math.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell" id="appShell" aria-label="Painel de áudio BassBoost" aria-busy="true">
+      <header class="app-header">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none"><path d="M4 12v4m5-8v12m5-16v20m5-16v12m5-8v4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg>
+          </span>
+          <div><h1>Bass<span>Boost</span></h1><p class="brand-caption">TODO O SOM. DO SEU JEITO.</p></div>
+        </div>
+        <div class="system-status">
+          <div id="statusIndicator" class="status-indicator" data-state="checking" role="status" aria-live="polite">
+            <span class="status-led" aria-hidden="true"></span><span id="statusText">Verificando...</span>
+          </div>
+          <button id="setupButton" type="button" class="text-button" hidden>Configurar Equalizer APO <span aria-hidden="true">↗</span></button>
+        </div>
+      </header>
+
+      <nav class="panel-tabs" id="mainTabs" role="tablist" aria-label="Seções do painel">
+        <button id="tabMain" type="button" role="tab" aria-selected="true" aria-controls="controlsPanel">Painel</button>
+        <button id="tabEq" type="button" role="tab" aria-selected="false" aria-controls="eqPanel" tabindex="-1">Equalização</button>
+        <button id="tabChannels" type="button" role="tab" aria-selected="false" aria-controls="channelsPanel" tabindex="-1">Canais</button>
+        <button id="tabRoom" type="button" role="tab" aria-selected="false" aria-controls="roomPanel" tabindex="-1">Ambientes</button>
+        <button id="tabPitch" type="button" role="tab" aria-selected="false" aria-controls="pitchPanel" tabindex="-1">432 Hz</button>
+      </nav>
+      <div class="workspace">
+      <section id="controlsPanel" class="control-panel" role="tabpanel" aria-labelledby="tabMain">
+        <span class="panel-screw panel-screw--tl" aria-hidden="true"></span><span class="panel-screw panel-screw--tr" aria-hidden="true"></span>
+        <span class="panel-screw panel-screw--bl" aria-hidden="true"></span><span class="panel-screw panel-screw--br" aria-hidden="true"></span>
+
+        <div class="knob-module" id="bassModule">
+          <div class="module-heading"><h2 id="bassLabel">GRAVE</h2><span class="module-note">PRESENÇA E PROFUNDIDADE</span></div>
+          <div class="knob-stage">
+            <div id="bassKnob" class="knob" role="slider" tabindex="-1" aria-disabled="true" aria-valuemin="0" aria-valuemax="18" aria-valuenow="6" aria-valuetext="Verificando configuração" aria-labelledby="bassLabel" aria-describedby="knobHelp bassHint" title="Arraste em círculo. Shift: ajuste fino. Roda ou setas: ajuste por passo. Duplo clique: +6 dB.">
+              <svg class="knob-ring" viewBox="0 0 200 200" aria-hidden="true">
+                <path class="knob-arc knob-arc--track" pathLength="100" d="M 36.36 163.64 A 90 90 0 1 1 163.64 163.64" />
+                <path class="knob-arc knob-arc--value" pathLength="100" d="M 36.36 163.64 A 90 90 0 1 1 163.64 163.64" />
+              </svg>
+              <span class="knob-bezel" aria-hidden="true"><span class="knob-face"><span class="knob-indicator"><span class="knob-pointer"></span></span></span></span>
+              <span class="knob-endpoint knob-endpoint--min" aria-hidden="true">0</span><span class="knob-endpoint knob-endpoint--max" aria-hidden="true">+18</span>
+            </div>
+          </div>
+          <div class="knob-readout"><div class="value-line"><output id="bassValue" class="knob-value" for="bassKnob">—</output><span class="value-unit">dB</span></div><p id="bassHint" class="knob-hint">Verificando Equalizer APO...</p></div>
+        </div>
+
+        <div class="knob-module" id="volumeModule">
+          <div class="module-heading"><h2 id="volumeLabel">VOLUME</h2><span class="module-note">CONTROLE DO SISTEMA</span></div>
+          <div class="knob-stage">
+            <div id="volumeKnob" class="knob" role="slider" tabindex="-1" aria-disabled="true" aria-valuemin="0" aria-valuemax="200" aria-valuenow="0" aria-valuetext="Lendo volume do Windows" aria-labelledby="volumeLabel" aria-describedby="knobHelp volumeHint" title="Arraste em círculo. Shift: ajuste fino, sem encaixe em 100%. Roda ou setas: ajuste por passo. Duplo clique: volume inicial do Windows.">
+              <svg class="knob-ring" viewBox="0 0 200 200" aria-hidden="true">
+                <path class="knob-arc knob-arc--track" pathLength="100" d="M 36.36 163.64 A 90 90 0 1 1 163.64 163.64" />
+                <path class="knob-arc knob-arc--value" pathLength="100" d="M 36.36 163.64 A 90 90 0 1 1 163.64 163.64" />
+                <path class="knob-arc knob-arc--boost" pathLength="100" d="M 36.36 163.64 A 90 90 0 1 1 163.64 163.64" />
+              </svg>
+              <span class="unity-marker" aria-hidden="true"></span>
+              <span class="knob-bezel" aria-hidden="true"><span class="knob-face"><span class="knob-indicator"><span class="knob-pointer"></span></span></span></span>
+              <span class="knob-endpoint knob-endpoint--min" aria-hidden="true">0</span><span class="knob-endpoint knob-endpoint--max" aria-hidden="true">200</span>
+            </div>
+          </div>
+          <div class="knob-readout"><div class="value-line"><output id="volumeValue" class="knob-value" for="volumeKnob">—</output><span class="value-unit">%</span><span id="boostBadge" class="boost-badge" hidden>BOOST</span></div><p id="volumeHint" class="knob-hint">Lendo volume do Windows...</p></div>
+        </div>
+      </section>
+
+      <section id="eqPanel" class="advanced-panel eq-panel" role="tabpanel" aria-labelledby="tabEq" hidden>
+        <div class="panel-topline"><div id="eqTabs" class="section-tabs" role="tablist" aria-label="Tipos de equalização"><button id="tabGraphic" type="button" role="tab" aria-selected="true" aria-controls="graphicPanel">10 bandas</button><button id="tabParametric" type="button" role="tab" aria-selected="false" aria-controls="parametricPanel" tabindex="-1">Paramétrico</button><button id="tabTone" type="button" role="tab" aria-selected="false" aria-controls="tonePanel" tabindex="-1">Filtros e timbre</button></div><span id="eqAvailability" class="panel-caption">Verificando...</span></div>
+        <div class="eq-content" tabindex="0" aria-label="Controles de equalização; use as setas para rolar quando necessário">
+          <section id="graphicPanel" role="tabpanel" aria-labelledby="tabGraphic"><div class="graphic-grid" id="graphicBands"></div><div class="panel-footline"><p>Frequência em Hz · ±12 dB · passo 0,5 · Q 1,41</p><button id="resetGraphic" type="button" class="text-button" disabled>Zerar 10 bandas</button></div></section>
+          <section id="parametricPanel" role="tabpanel" aria-labelledby="tabParametric" hidden><div class="parametric-head" aria-hidden="true"><span>BANDA</span><span>TIPO</span><span>FREQUÊNCIA · Hz</span><span>GANHO · dB</span><span>Q</span><span></span></div><div id="parametricBands" class="parametric-bands"></div><div class="panel-footline"><p id="parametricCount">0 de 10 bandas</p><button id="addBand" type="button" class="compact-button" disabled>+ Adicionar banda</button></div></section>
+          <section id="tonePanel" role="tabpanel" aria-labelledby="tabTone" hidden><fieldset id="toneFields" class="tone-grid" disabled><legend class="sr-only">Filtros e timbre</legend>
+            <label class="field">Sub <span class="field-unit">Hz</span><input id="subInput" type="number" min="30" max="80" step="1" value="55" data-pro="sub" /></label>
+            <label class="field">Punch <span class="field-unit">Hz</span><input id="punchInput" type="number" min="80" max="200" step="1" value="100" data-pro="punch" /></label>
+            <label class="field">Médios · 1 kHz <span class="field-unit">dB</span><input id="midsInput" type="number" min="-12" max="12" step="0.5" value="0" data-pro="mids" /></label>
+            <label class="field">Agudos · 8 kHz <span class="field-unit">dB</span><input id="trebleInput" type="number" min="-12" max="12" step="0.5" value="0" data-pro="treble" /></label>
+            <div class="field filter-field"><label class="check-label"><input id="highPassEnabled" type="checkbox" data-filter="highPass" /> Passa-altas</label><label class="sr-only" for="highPassFrequency">Frequência do passa-altas em Hz</label><div class="input-unit"><input id="highPassFrequency" type="number" min="10" max="120" step="1" value="20" data-filter="highPass" /><span>Hz</span></div></div>
+            <div class="field filter-field"><label class="check-label"><input id="lowPassEnabled" type="checkbox" data-filter="lowPass" /> Passa-baixas</label><label class="sr-only" for="lowPassFrequency">Frequência do passa-baixas em Hz</label><div class="input-unit"><input id="lowPassFrequency" type="number" min="5000" max="20000" step="100" value="20000" data-filter="lowPass" /><span>Hz</span></div></div>
+            <label class="field">Preamp manual <span class="field-unit">dB</span><input id="manualPreampInput" type="number" min="-20" max="6" step="0.1" value="0" data-pro="manualPreamp" /></label>
+            <p class="field-note">Sub e Punch movem as frequências do GRAVE; os ganhos acompanham o knob.</p>
+          </fieldset><p class="panel-note" id="frequencyGuard">Filtros acima do limite da taxa de amostragem ficam suspensos.</p></section>
+        </div>
+      </section>
+
+      <section id="channelsPanel" class="advanced-panel scroll-panel" role="tabpanel" tabindex="0" aria-labelledby="tabChannels" hidden>
+        <div class="panel-topline"><h2>SAÍDA E IMAGEM ESTÉREO</h2><span id="deviceFormat" class="device-format">Lendo formato...</span></div>
+        <fieldset id="channelFields" class="channel-grid" disabled><legend class="sr-only">Ajustes dos canais</legend>
+          <label class="field">Modo de canais<select id="channelMode"><option value="auto">Automático</option><option value="mono">Mono</option><option value="stereo">Estéreo</option><option value="5.1">5.1</option><option value="7.1">7.1</option></select></label>
+          <label class="field range-field">Balanço <output id="balanceValue" for="balanceInput">Centro</output><input id="balanceInput" type="range" min="-100" max="100" step="1" value="0" data-pro="balance" /><span class="range-endpoints"><span>L</span><span>R</span></span></label>
+          <label class="field range-field">Largura <output id="widthValue" for="widthInput">100%</output><input id="widthInput" type="range" min="0" max="100" step="1" value="100" data-pro="width" /><span class="range-endpoints"><span>Mono</span><span>Estéreo</span></span></label>
+          <div class="field filter-field"><label class="check-label"><input id="lfeCrossoverEnabled" type="checkbox" data-filter="lfeCrossover" /> Crossover LFE</label><label class="sr-only" for="lfeCrossoverFrequency">Crossover do canal LFE em Hz</label><div class="input-unit"><input id="lfeCrossoverFrequency" type="number" min="30" max="120" step="1" value="80" data-filter="lfeCrossover" /><span>Hz</span></div></div>
+        </fieldset>
+        <div class="channel-strip" id="channelStrip" aria-label="Canais do dispositivo"></div>
+        <p id="channelReason" class="panel-note"></p><p id="channelVerification" class="panel-note"></p>
+        <p class="panel-note">“5.2” é tratado como 5.1. 7.1 virtual em fone estéreo e compressor/limitador exigem VST ou dispositivo virtual e estão fora desta edição.</p>
+      </section>
+
+      <section id="roomPanel" class="advanced-panel scroll-panel" role="tabpanel" tabindex="0" aria-labelledby="tabRoom" hidden>
+        <div class="panel-topline"><h2>AMBIENTES</h2><span id="roomState" class="verification-badge">Não verificado</span></div>
+        <div class="room-grid"><fieldset id="roomFields" class="room-controls" disabled><legend class="sr-only">Ambiente e intensidade</legend><label class="field">Inspirado em<select id="roomPreset"><option value="none">Nenhum</option><option value="quarry">Pedreira</option><option value="closed">Ambiente fechado</option><option value="opera">Ópera</option><option value="cathedral">Catedral</option></select></label><label class="field range-field">Intensidade <output id="roomIntensityValue" for="roomIntensity">0%</output><input id="roomIntensity" type="range" min="0" max="100" step="1" value="0" /><span class="range-endpoints"><span>Seco</span><span>Sala</span></span></label></fieldset><div class="room-description"><h3 id="roomTitle">Som direto, sem ambiente.</h3><p id="roomDescription">Nenhuma convolução aplicada. Escolha um ambiente para ajustar a sensação de espaço.</p><div class="room-gain">Pico da sala <output id="roomGain">0,0 dB</output></div></div></div>
+        <p id="roomReason" class="panel-note"></p><p class="panel-note">A curva mostra EQ e preamp total; a resposta da sala não está desenhada. A IR em uso permanece no disco ao fechar o app.</p>
+      </section>
+
+      <section id="pitchPanel" class="advanced-panel scroll-panel" role="tabpanel" tabindex="0" aria-labelledby="tabPitch" hidden>
+        <div class="panel-topline"><h2>AFINAÇÃO · LÁ = 432 Hz</h2><span id="pitchState" class="verification-badge">Indisponível</span></div>
+        <div class="pitch-grid"><div class="pitch-card"><div><h3 id="pitchMicLabel">Microfone</h3><p>Prioridade para voz e entrada</p></div><button id="pitchMicrophone" type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="pitchMicLabel" aria-describedby="pitchReason" disabled><span class="switch-thumb"></span></button></div><div class="pitch-card"><div><h3 id="pitchOutputLabel">Saída (música)</h3><p>Afinação da reprodução</p></div><button id="pitchOutput" type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="pitchOutputLabel" aria-describedby="pitchReason" disabled><span class="switch-thumb"></span></button></div></div>
+        <p id="pitchReason" class="availability-note">Verificando a viabilidade da afinação.</p>
+        <p class="panel-note">Instalação manual: adicione um VST2 x64 compatível à pasta VSTPlugins do Equalizer APO. A afinação só é liberada após validar o plugin e medir 432 Hz; instalar a DLL não basta. VST3 não é compatível.</p>
+        <p id="pitchQuality" class="panel-note">Qualidade não avaliada · microfone não verificado.</p><p class="panel-note">Ajuste de −31,77 cents, sem mudar a taxa de amostragem. Pode haver latência não compensada e eco com “Ouvir este dispositivo”. Aplicativos em modo exclusivo/raw podem ignorar o APO.</p>
+      </section>
+      </div>
+
+      <section class="response-panel" aria-labelledby="responseTitle">
+        <div class="response-heading"><h2 id="responseTitle">CURVA DE RESPOSTA</h2><span id="curveState" class="response-caption">PRÉVIA DOS FILTROS</span><span class="preamp-total">PREAMP <output id="preampValue">— dB</output></span></div>
+        <div class="response-plot" id="responsePlot"><canvas id="responseCanvas" role="img" aria-label="Prévia matemática da resposta dos filtros, de 20 Hz a 20 kHz. Aguardando configuração."></canvas><span class="plot-axis-label" aria-hidden="true">dB</span></div>
+      </section>
+
+      <footer class="toolbar">
+        <button id="bypassButton" type="button" class="bypass-button" aria-pressed="false" disabled title="Liga ou desliga os filtros. O volume do Windows continua funcionando. Atalho: B."><span class="button-led" aria-hidden="true"></span>BYPASS</button>
+        <div class="protection-control"><button id="protectionToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="protectionLabel" aria-describedby="protectionHelp" disabled><span class="switch-thumb"></span></button><label id="protectionLabel" for="protectionToggle">Proteção contra distorção</label><span class="info-wrap"><button type="button" class="info-button" aria-label="Sobre a proteção contra distorção" aria-describedby="protectionHelp">i</button><span id="protectionHelp" class="tooltip" role="tooltip">Reduz o pré-amplificador para dar espaço ao grave. Ainda pode haver distorção com ganhos altos; nesse caso, diminua o grave ou o volume.</span></span></div>
+        <div class="persistence-info info-wrap"><button type="button" class="persistence-button" aria-describedby="persistenceHelp"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.75v6.5M4.4 3.6a5.75 5.75 0 1 0 7.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg><span>Efeito persistente</span></button><span id="persistenceHelp" class="tooltip" role="tooltip">O Equalizer APO mantém o efeito mesmo com o BassBoost fechado. Ative BYPASS antes de fechar para desativar os filtros.</span></div>
+      </footer>
+      <p id="knobHelp" class="sr-only">Arraste em círculo a partir de onde segurar o knob; clicar não altera o valor. Segure Shift para ajuste fino e para desativar o encaixe do volume em cem por cento. Use também a roda do mouse, setas, Home e End. Duplo clique restaura o padrão. Fora dos knobs e dos campos, setas para cima e para baixo ajustam o volume em cinco por cento. B alterna o bypass global. R restaura o grave em mais seis decibéis.</p>
+      <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
+    </main>
+
+    <div id="setupOverlay" class="setup-overlay" hidden>
+      <section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="setupTitle" aria-describedby="setupDescription" tabindex="-1">
+        <div class="setup-eyebrow"><span class="setup-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-6 6v4m0-4a6 6 0 0 1-6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg></span>CONFIGURAÇÃO DO SISTEMA</div>
+        <h2 id="setupTitle">Prepare o som do seu PC.</h2>
+        <p id="setupDescription" class="setup-description">O BassBoost usa o Equalizer APO para aplicar o grave em todos os aplicativos do Windows.</p>
+
+        <div id="setupMissing">
+          <ol class="setup-steps">
+            <li><span class="step-number" aria-hidden="true">01</span><div><strong>Instale o Equalizer APO</strong><p>Se já estiver instalado, verifique se a pasta de configuração está disponível.</p></div></li>
+            <li><span class="step-number" aria-hidden="true">02</span><div><strong>Selecione sua saída de áudio</strong><p>No Device Selector (ou Configurator) do Equalizer APO, marque seus alto-falantes ou fones e reinicie o Windows.</p></div></li>
+            <li><span class="step-number" aria-hidden="true">03</span><div><strong>Volte para o BassBoost</strong><p>Verifique novamente para liberar o grave e o boost de volume.</p></div></li>
+          </ol>
+        </div>
+
+        <div id="setupPermission" class="permission-panel" hidden>
+          <div class="permission-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m12 3 8 3v5c0 4.5-3.3 7.7-8 10-4.7-2.3-8-5.5-8-10V6l8-3Z" stroke="currentColor" stroke-width="1.5" /><path d="M12 8v5m0 3h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></div>
+          <div><strong>Permita salvar os filtros de áudio</strong><p>O Windows vai pedir autorização de administrador para liberar a escrita na pasta de configuração do Equalizer APO. Depois disso, o BassBoost funciona sem administrador.</p><p class="permission-note">O conteúdo existente de config.txt será preservado, com uma cópia de segurança antes da alteração.</p></div>
+        </div>
+
+        <p id="setupError" class="setup-error" role="alert" hidden></p>
+        <div class="setup-actions"><button id="retryButton" class="primary-button" type="button">Verificar novamente <span aria-hidden="true">↻</span></button><button id="permissionButton" class="primary-button" type="button" hidden>Conceder permissão</button><button id="continueButton" class="secondary-button" type="button">Continuar com volume</button></div>
+        <p id="setupFootnote" class="setup-footnote">O volume do Windows pode ser usado enquanto você configura o Equalizer APO.</p>
+      </section>
+    </div>
+  </body>
+</html>

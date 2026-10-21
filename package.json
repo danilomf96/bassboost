@@ -1,0 +1,41 @@
+{
+  "name": "bassboost",
+  "version": "1.0.0",
+  "description": "Painel offline de grave e volume do Windows com Equalizer APO",
+  "main": "main.js",
+  "author": "BassBoost",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "postinstall": "node scripts/install-electron.cjs",
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "test:ui": "node tests/ui-check.cjs",
+    "test:bridge": "node tests/bridge-read.cjs",
+    "icone": "node scripts/gerar-icone.cjs",
+    "atalho": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File criar-atalho.ps1",
+    "dist": "node scripts/build.cjs",
+    "dist:dir": "node scripts/build.cjs --dir"
+  },
+  "devDependencies": {
+    "electron": "44.7.2",
+    "electron-builder": "26.15.3",
+    "playwright-core": "1.64.1"
+  },
+  "build": {
+    "appId": "br.com.bassboost.desktop",
+    "productName": "BassBoost",
+    "asar": true,
+    "npmRebuild": false,
+    "electronLanguages": ["pt-BR", "en-US"],
+    "extraResources": [{ "from": "build/icon.ico", "to": "icon.ico" }],
+    "directories": { "output": "dist" },
+    "files": [
+      "main.js", "preload.js", "system-audio.js", "volume-bridge.ps1",
+      "audio-math.js", "pro-state.js", "ir-dsp.js", "ir-worker.js", "ir-store.js", "vst-validator.js",
+      "index.html", "styles.css", "app.js", "package.json"
+    ],
+    "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "signExecutable": false, "icon": "build/icon.ico" },
+    "portable": { "artifactName": "BassBoost.exe", "requestExecutionLevel": "user" }
+  }
+}
