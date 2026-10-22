@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const { randomUUID } = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const readline = require('node:readline');
+const zlib = require('node:zlib');
 const math = require('./audio-math');
 const proState = require('./pro-state');
 const { IRStore } = require('./ir-store');
@@ -34,6 +35,18 @@ function cleanSettings(raw) {
   try { settings.boostDb = validateNumber(raw.boostDb, 0, 10, 0.1, 'Boost'); } catch {}
   for (const key of ['bypass', 'protecao']) if (typeof raw[key] === 'boolean') settings[key] = raw[key];
   return settings;
+}
+function cleanAudio(raw) {
+  const sessions = (Array.isArray(raw.sessions) ? raw.sessions : []).slice(0, 64).map(item => ({
+    name: String(item?.name || 'Aplicativo').slice(0, 80),
+    pid: Number.isInteger(item?.pid) ? item.pid : 0,
+    active: item?.state === 1,
+    peak: Number.isFinite(item?.peak) ? Math.max(0, Math.min(1, item.peak)) : 0,
+    muted: item?.muted === true,
+    system: item?.system === true,
+    browser: item?.browser === true
+  }));
+  return { deviceName: String(raw.deviceName || '').slice(0, 120), muted: Number.isInteger(raw.muted) ? raw.muted : 0, sessions };
 }
 async function atomicWrite(file, data) {
   const temporary = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${randomUUID()}.tmp`);
@@ -68,8 +81,11 @@ class WindowsVolumeBridge {
     this.startPromise = new Promise((resolve, reject) => {
       if (process.platform !== 'win32') { reject(new Error('O controle de volume exige Windows.')); return; }
       // Node can read app.asar; PowerShell cannot. EncodedCommand also preserves Unicode.
+      // The bridge outgrew the 32 KB command-line limit, so it travels gzip-compressed inside a small loader.
       const script = readFileSync(path.join(__dirname, 'volume-bridge.ps1'), 'utf8');
-      this.child = spawn(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], {
+      const packed = zlib.gzipSync(Buffer.from(script, 'utf8')).toString('base64');
+      const loader = `$m=New-Object IO.MemoryStream(,[Convert]::FromBase64String('${packed}'));$g=New-Object IO.Compression.GZipStream($m,[IO.Compression.CompressionMode]::Decompress);Invoke-Expression ((New-Object IO.StreamReader($g,[Text.Encoding]::UTF8)).ReadToEnd())`;
+      this.child = spawn(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(loader, 'utf16le').toString('base64')], {
         windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']
       });
       this.startTimer = setTimeout(() => this.fail(new Error('O controle de volume demorou para iniciar.')), 20000);
@@ -94,6 +110,8 @@ class WindowsVolumeBridge {
         this.pending.delete(reply.id);
         if (reply.ok && request.command === 'format' && Number.isInteger(reply.channels) && reply.channels >= 1 && reply.channels <= 32 && Number.isInteger(reply.sampleRate) && reply.sampleRate >= 8000 && reply.sampleRate <= 384000 && Number.isInteger(reply.channelMask) && reply.channelMask >= 0)
           request.resolve({ channels: reply.channels, sampleRate: reply.sampleRate, channelMask: reply.channelMask, deviceId: String(reply.deviceId) });
+        else if (reply.ok && (request.command === 'audio' || request.command === 'muteBrowsers') && reply.audio)
+          request.resolve(cleanAudio(reply.audio));
         else if (reply.ok && request.command !== 'format' && Number.isFinite(reply.volume) && reply.volume >= 0 && reply.volume <= 100.001)
           request.resolve({ volume: Math.max(0, Math.min(100, reply.volume)), muted: Boolean(reply.muted), deviceId: String(reply.deviceId) });
         else request.reject(new Error(reply.error || 'O dispositivo de áudio não respondeu.'));
@@ -111,7 +129,7 @@ class WindowsVolumeBridge {
   }
   async request(command, value) {
     await this.start();
-    if (this.closed) throw new Error('Controle de volume desconectado. Reabra o BassBoost.');
+    if (this.closed) throw new Error('Controle de volume desconectado. Reabra o Laquila Eventos.');
     return new Promise((resolve, reject) => {
       const id = ++this.sequence;
       const timer = setTimeout(() => this.fail(new Error('O dispositivo de áudio não respondeu a tempo.')), 8000);
@@ -120,6 +138,8 @@ class WindowsVolumeBridge {
     });
   }
   get() { return this.request('get'); }
+  audio() { return this.request('audio'); }
+  muteBrowsers(mute) { return this.request('muteBrowsers', validateBoolean(mute)); }
   format() { return this.request('format'); }
   set(value) { validateNumber(value, 0, 100, 1, 'Volume'); return this.request('set', value); }
   async close() {
@@ -216,7 +236,7 @@ class ApoConfig {
   }
   async inspectInclude() {
     const original = await fs.readFile(path.join(this.configDir, 'config.txt'));
-    if (includeSuffix(original)) throw new Error('Include: bassboost.txt ausente. Adicione essa linha manualmente ao config.txt; o BassBoost não altera mais esse arquivo.');
+    if (includeSuffix(original)) throw new Error('Include: bassboost.txt ausente. Adicione essa linha manualmente ao config.txt; o Laquila Eventos não altera mais esse arquivo.');
     this.otherFilters = disableStockDemo(original).state !== 'clean';
     return false;
   }
@@ -321,6 +341,13 @@ class AudioController extends EventEmitter {
     this.volumeSequence = 0;
     this.closing = false;
     this.startupNotice = '';
+    this.activeFade = null;
+    this.fadeLevel = null; // volume to return to after FADE OUT
+    this.fadeTag = ''; // which footer button parked that volume (slow fade or presenter)
+    this.fadeSequence = 0;
+    this.fadeQueue = Promise.resolve();
+    this.browserGuard = false;
+    this.guardTimer = null;
   }
   async initialize() {
     await fs.mkdir(path.dirname(this.settingsFile), { recursive: true });
@@ -350,7 +377,7 @@ class AudioController extends EventEmitter {
       windowsVolume: this.windowsVolume, initialVolume: this.initialVolume,
       volume: this.windowsVolume === null ? null : (this.windowsVolume >= 99.95 && effectiveBoost > 0 ? 100 + effectiveBoost * 10 : Math.round(this.windowsVolume)),
       volumeAvailable: this.windowsVolume !== null && !this.volumeError,
-      muted: this.muted, pending: ready && this.appliedRevision !== this.revision,
+      muted: this.muted, fadeParked: this.fadeLevel || null, fadeParkedBy: this.fadeLevel ? this.fadeTag : '', browserGuard: this.browserGuard, fading: this.activeFade && !this.activeFade.cancel ? this.activeFade.direction : null, fadingTag: this.activeFade && !this.activeFade.cancel ? this.activeFade.tag : '', pending: ready && this.appliedRevision !== this.revision,
       permissionBusy: Boolean(this.permissionPromise), startupNotice: this.startupNotice,
       revision: this.revision,
       pro: this.pro,
@@ -407,6 +434,9 @@ class AudioController extends EventEmitter {
     validateNumber(value, 0, 200, 1, 'Volume');
     if (value > 100) this.requireEffect();
     if (this.closing) return Promise.reject(new Error('O aplicativo está fechando.'));
+    // A manual change wins over a running fade and invalidates the level it would return to.
+    if (this.activeFade) this.activeFade.cancel = 'user';
+    this.fadeLevel = null;
     return new Promise((resolve, reject) => {
       const sequence = ++this.volumeSequence;
       if (!this.nextVolume) this.nextVolume = { value, sequence, waiters: [] };
@@ -449,23 +479,117 @@ class AudioController extends EventEmitter {
       }
     }
   }
+  async getAudioReport() {
+    const report = await this.bridge.audio();
+    return { ...report, browserGuard: this.browserGuard };
+  }
+  // While on, browser audio sessions are muted again every 2 s (a tab can open a new session at any time).
+  async setBrowserGuard(value) {
+    validateBoolean(value);
+    if (this.closing) throw new Error('O aplicativo está fechando.');
+    if (value === this.browserGuard) return this.getStatus();
+    this.browserGuard = value;
+    clearInterval(this.guardTimer);
+    this.guardTimer = null;
+    try {
+      await this.bridge.muteBrowsers(value);
+    } catch (error) {
+      this.browserGuard = false;
+      throw new Error(`Não foi possível ${value ? 'silenciar' : 'reativar'} os navegadores: ${error.message}`);
+    }
+    if (value) this.guardTimer = setInterval(() => this.bridge.muteBrowsers(true).catch(() => {}), 2000);
+    this.notify();
+    return this.getStatus();
+  }
+  startFade(request) {
+    // Serialized so a double click toggles the fade instead of starting two ramps.
+    const run = this.fadeQueue.then(() => this.beginFade(request));
+    this.fadeQueue = run.catch(() => {});
+    return run;
+  }
+  async beginFade(request) {
+    const keys = request && typeof request === 'object' && !Array.isArray(request) ? Object.keys(request).sort().join(',') : '';
+    if (!['direction,level,seconds', 'direction,level,seconds,tag'].includes(keys) || !['in', 'out'].includes(request.direction) || !['', 'impact', 'slow', 'presenter'].includes(request.tag ?? ''))
+      throw new Error('Solicitação de fade inválida.');
+    const tag = request.tag ?? '';
+    const seconds = validateNumber(request.seconds, 0.1, 60, 0.1, 'Duração do fade');
+    const wanted = request.level === 'last' ? 'last' : validateNumber(request.level, 0, 100, 1, 'Nível do fade');
+    if (this.closing) throw new Error('O aplicativo está fechando.');
+    if (wanted === 'last' && request.direction === 'out') throw new Error('Solicitação de fade inválida.');
+    const running = this.activeFade;
+    if (running) {
+      running.cancel = 'user';
+      await running.promise;
+      if (running.direction === request.direction && running.tag === tag) return this.getStatus(); // Same button again: stop where it is.
+    }
+    if (this.windowsVolume === null || this.volumeError) throw new Error('Saída de áudio indisponível.');
+    const current = Math.round(this.windowsVolume);
+    let level = wanted;
+    if (request.direction === 'out') { this.fadeLevel = Math.max(this.fadeLevel || 0, current); this.fadeTag = tag; } // FADE IN "anterior" returns here.
+    else if (wanted === 'last') {
+      if (!this.fadeLevel) throw new Error('Não há nível anterior. Use FADE OUT antes ou escolha 90% ou 100%.');
+      level = this.fadeLevel;
+    }
+    if (request.direction === 'in' ? current >= level : current <= level)
+      throw new Error(`O volume já está em ${current}%, não há ${request.direction === 'in' ? 'subida' : 'descida'} até ${level}%.`);
+    const fade = { direction: request.direction, from: current, to: level, cancel: null, tag };
+    ++this.fadeSequence;
+    this.activeFade = fade;
+    fade.promise = this.runFade(fade, seconds * 1000);
+    this.notify();
+    return this.getStatus();
+  }
+  async runFade(fade, duration) {
+    const begin = Date.now();
+    let last = null;
+    try {
+      for (;;) {
+        if (fade.cancel === 'user') return;
+        // Closing the app finishes the ramp at once instead of leaving the volume half-way.
+        const progress = fade.cancel === 'close' ? 1 : Math.min(1, (Date.now() - begin) / duration);
+        const value = Math.round(fade.from + (fade.to - fade.from) * progress);
+        if (value !== last) {
+          const result = await this.bridge.set(value);
+          this.windowsVolume = result.volume;
+          this.muted = result.muted;
+          this.volumeError = '';
+          last = value;
+          this.notify();
+        }
+        if (progress >= 1) {
+          if (fade.direction === 'in') this.fadeLevel = null;
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+    } catch (error) {
+      this.volumeError = `Não foi possível controlar o volume: ${error.message}`;
+    } finally {
+      if (this.activeFade === fade) this.activeFade = null;
+      this.notify();
+    }
+  }
   async pollVolume(initial = false) {
-    if (this.pollBusy || this.volumeDrain || this.closing) return;
+    if (this.pollBusy || this.volumeDrain || this.activeFade || this.closing) return;
     this.pollBusy = true;
     const sequence = this.volumeSequence;
+    const fadeSequence = this.fadeSequence;
     try {
       const result = await this.bridge.get();
-      if (this.closing || sequence !== this.volumeSequence) return; // Closing/newer knob actions own the state now.
+      if (this.closing || sequence !== this.volumeSequence || fadeSequence !== this.fadeSequence) return; // Closing/newer knob or fade actions own the state now.
       const firstConnection = this.deviceId === null;
       const changedDevice = !firstConnection && this.deviceId !== result.deviceId;
+      // The volume was moved outside the app (keyboard, mixer): the level kept for FADE IN is stale.
+      if (this.fadeLevel && this.windowsVolume !== null && Math.abs(result.volume - this.windowsVolume) > 1.5) this.fadeLevel = null;
       this.windowsVolume = result.volume;
       this.deviceId = result.deviceId;
       this.muted = result.muted;
       this.volumeError = '';
       if (initial || firstConnection || changedDevice) await this.readFormat();
-      if (this.closing || sequence !== this.volumeSequence) return;
+      if (this.closing || sequence !== this.volumeSequence || fadeSequence !== this.fadeSequence) return;
       if (this.initialVolume === null) this.initialVolume = Math.round(result.volume);
-      if ((result.volume < 99.95 || changedDevice) && this.settings.boostDb > 0) {
+      // A volume parked by FADE OUT keeps its boost for the FADE IN that returns to 100%.
+      if ((result.volume < 99.95 && !this.fadeLevel || changedDevice) && this.settings.boostDb > 0) {
         this.settings.boostDb = 0;
         if (initial) this.startupNotice = 'O volume atual do Windows foi mantido. O boost anterior foi zerado porque o Windows está abaixo de 100%.';
         this.changed();
@@ -547,7 +671,7 @@ class AudioController extends EventEmitter {
       this.appliedRevision = revision;
       this.apoState = 'ready';
       if (this.apo.otherFilters && !this.startupNotice)
-        this.startupNotice = 'O config.txt do Equalizer APO tem outros filtros ativos. Eles se somam ao BassBoost, e o BYPASS desliga só os filtros do BassBoost.';
+        this.startupNotice = 'O config.txt do Equalizer APO tem outros filtros ativos. Eles se somam ao Laquila Eventos, e o BYPASS desliga só os filtros do Laquila Eventos.';
       if (this.revision !== revision) await this.enqueueFilters();
     } catch (error) {
       this.apoState = isPermissionError(error) ? 'permission' : 'error';
@@ -569,6 +693,9 @@ class AudioController extends EventEmitter {
   async close() {
     this.closing = true;
     clearInterval(this.pollTimer);
+    clearInterval(this.guardTimer);
+    if (this.browserGuard) { this.browserGuard = false; await this.bridge.muteBrowsers(false).catch(() => {}); } // Never leave browsers muted behind.
+    if (this.activeFade) { this.activeFade.cancel = 'close'; await this.activeFade.promise; }
     await this.volumeDrain;
     await this.checkPromise;
     await this.permissionPromise?.catch(() => {});

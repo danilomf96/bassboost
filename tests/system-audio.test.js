@@ -262,3 +262,151 @@ test('APO real em fixture escreve arquivo exato e mantém efeito após fechar', 
   assert.equal(await fs.readFile(path.join(config, 'config.txt'), 'utf8'), '# custom\nInclude: bassboost.txt\n');
   assert.equal(await fs.readFile(path.join(config, 'config.txt.bak'), 'utf8'), '# custom\n');
 });
+
+test('FADE OUT leva o volume a zero e FADE IN "volta" ao nível anterior', async t => {
+  const { instance, bridge } = await controller(t, { volume: 60 });
+  await instance.startFade({ direction: 'out', seconds: 0.3, level: 0 });
+  assert.equal(instance.getStatus().fading, 'out');
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 0);
+  assert.equal(instance.getStatus().fadeParked, 60);
+  assert.equal(instance.getStatus().fading, null);
+  assert.ok(bridge.sets.every((value, i, all) => !i || value <= all[i - 1]), 'rampa descendente');
+  bridge.sets.length = 0;
+  await instance.startFade({ direction: 'in', seconds: 0.3, level: 'last' });
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 60);
+  assert.equal(instance.getStatus().fadeParked, null);
+  assert.ok(bridge.sets.every((value, i, all) => !i || value >= all[i - 1]), 'rampa ascendente');
+  await assert.rejects(instance.startFade({ direction: 'in', seconds: 0.3, level: 'last' }), /nível anterior/);
+});
+
+test('FADE IN seco sobe do volume de repouso (50%) até 90% ou 100%', async t => {
+  const { instance, bridge } = await controller(t, { volume: 50 });
+  await instance.startFade({ direction: 'in', seconds: 0.2, level: 100 });
+  await instance.activeFade.promise;
+  assert.equal(bridge.sets[0] >= 50, true);
+  assert.equal(bridge.volume, 100);
+  bridge.volume = 50; await instance.pollVolume();
+  await instance.startFade({ direction: 'in', seconds: 0.2, level: 90 });
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 90);
+  await assert.rejects(instance.startFade({ direction: 'in', seconds: 0.2, level: 90 }), /já está/);
+});
+
+test('o mesmo botão interrompe o fade e o volume manual vence', async t => {
+  const { instance, bridge } = await controller(t, { volume: 80 });
+  await instance.startFade({ direction: 'out', seconds: 5, level: 0 });
+  await delay(120);
+  await instance.startFade({ direction: 'out', seconds: 5, level: 0 });
+  assert.equal(instance.getStatus().fading, null);
+  const stopped = bridge.volume;
+  assert.ok(stopped > 0 && stopped < 80);
+  await delay(120);
+  assert.equal(bridge.volume, stopped);
+  await instance.startFade({ direction: 'out', seconds: 5, level: 0 });
+  await delay(60);
+  await instance.setVolume(30);
+  assert.equal(instance.getStatus().fading, null);
+  await delay(120);
+  assert.equal(bridge.volume, 30);
+});
+
+test('fade valida a solicitação e recusa volume zerado', async t => {
+  const { instance } = await controller(t, { volume: 0 });
+  await assert.rejects(instance.startFade({ direction: 'out', seconds: 1, level: 0 }), /já está/);
+  await assert.rejects(instance.startFade({ direction: 'in', seconds: 1, level: 'last' }), /nível anterior/);
+  await assert.rejects(instance.startFade({ direction: 'out', seconds: 1, level: 'last' }), /inválida/);
+  await assert.rejects(instance.startFade({ direction: 'up', seconds: 1, level: 100 }), /inválida/);
+  await assert.rejects(instance.startFade({ direction: 'in', seconds: 0, level: 100 }), /Duração/);
+  await assert.rejects(instance.startFade({ direction: 'in', seconds: 1, level: 101 }), /Nível/);
+  await assert.rejects(instance.startFade({ direction: 'in', seconds: 1, level: 100, extra: 1 }), /inválida/);
+});
+
+test('fechar durante o fade conclui a rampa', async t => {
+  const { instance, bridge } = await controller(t, { volume: 70 });
+  await instance.startFade({ direction: 'out', seconds: 10, level: 0 });
+  await delay(80);
+  await instance.close();
+  assert.equal(bridge.volume, 0);
+});
+
+test('tocar no botão lento no meio do FADE OUT inverte para FADE IN a partir do nível atual', async t => {
+  const { instance, bridge } = await controller(t, { volume: 80 });
+  await instance.startFade({ direction: 'out', seconds: 5, level: 0 });
+  await delay(150);
+  await instance.startFade({ direction: 'in', seconds: 0.3, level: 'last' });
+  const turned = bridge.volume;
+  assert.ok(turned > 0 && turned < 80);
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 80);
+});
+
+test('relatório de áudio é saneado e o silenciador de navegadores liga, repete e desfaz ao fechar', async t => {
+  const bridge = new FakeBridge(50);
+  const calls = [];
+  bridge.audio = async () => ({ deviceName: 'Fones (Realtek)', muted: 0, sessions: [{ name: 'chrome', pid: 1, active: true, peak: 0.4, muted: false, system: false, browser: true }] });
+  bridge.muteBrowsers = async mute => { calls.push(mute); return { deviceName: '', muted: 1, sessions: [] }; };
+  const { instance } = await controller(t, { bridge });
+  const report = await instance.getAudioReport();
+  assert.equal(report.deviceName, 'Fones (Realtek)');
+  assert.equal(report.browserGuard, false);
+  assert.equal((await instance.setBrowserGuard(true)).browserGuard, true);
+  assert.deepEqual(calls, [true]);
+  await delay(2200);
+  assert.ok(calls.length >= 2 && calls.every(Boolean), 'repete o silenciamento');
+  await assert.rejects(instance.setBrowserGuard('sim'), /verdadeiro ou falso/);
+  await instance.close();
+  assert.equal(calls.at(-1), false, 'navegadores voltam a tocar ao fechar');
+  assert.equal(instance.getStatus().browserGuard, false);
+});
+
+test('falha ao silenciar navegadores não deixa o silenciador marcado como ligado', async t => {
+  const bridge = new FakeBridge(50);
+  bridge.muteBrowsers = async () => { throw new Error('sem sessão de áudio'); };
+  const { instance } = await controller(t, { bridge });
+  await assert.rejects(instance.setBrowserGuard(true), /sem sessão de áudio/);
+  assert.equal(instance.getStatus().browserGuard, false);
+});
+
+test('saúde: memória segue o Gerenciador de Tarefas e detalhes são saneados', () => {
+  const health = require('../health');
+  const memory = health.memory();
+  assert.ok(memory.percent >= 0 && memory.percent <= 100 && memory.totalMB > 0 && memory.usedMB + memory.freeMB <= memory.totalMB + 2);
+  assert.equal(memory.level, memory.percent >= 90 ? 'critical' : memory.percent >= 80 ? 'high' : 'ok');
+  const clean = health.cleanDetails({ appMB: 301.4, processes: [{ name: 'x'.repeat(200), count: 'a', mb: 12.6 }, null], soundEvents: 'nada', startup: ['A', 7] });
+  assert.equal(clean.appMB, 301);
+  assert.equal(clean.processes[0].name.length, 60);
+  assert.deepEqual([clean.processes[0].count, clean.processes[0].mb, clean.soundEvents], [1, 13, 0]);
+  assert.deepEqual(clean.startup, ['A', '7']);
+});
+
+test('fade APRESENTADOR baixa ao nível ambiente, guarda o volume e VOLTAR retorna', async t => {
+  const { instance, bridge } = await controller(t, { volume: 80 });
+  await instance.startFade({ direction: 'out', seconds: 0.2, level: 30, tag: 'presenter' });
+  assert.equal(instance.getStatus().fadingTag, 'presenter');
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 30);
+  assert.deepEqual([instance.getStatus().fadeParked, instance.getStatus().fadeParkedBy], [80, 'presenter']);
+  await instance.startFade({ direction: 'in', seconds: 0.2, level: 'last', tag: 'presenter' });
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 80);
+  assert.deepEqual([instance.getStatus().fadeParked, instance.getStatus().fadeParkedBy], [null, '']);
+});
+
+test('outro botão de fade retoma em vez de parar, e o FADE IN de impacto desfaz o apresentador', async t => {
+  const { instance, bridge } = await controller(t, { volume: 90 });
+  await instance.startFade({ direction: 'out', seconds: 5, level: 0, tag: 'slow' });
+  await delay(100);
+  // Same direction, different button: the presenter takes over instead of just stopping the slow fade.
+  await instance.startFade({ direction: 'out', seconds: 0.2, level: 30, tag: 'presenter' });
+  assert.equal(instance.getStatus().fadingTag, 'presenter');
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 30);
+  assert.equal(instance.getStatus().fadeParked, 90, 'mantém o maior nível guardado');
+  await instance.startFade({ direction: 'in', seconds: 0.2, level: 100, tag: 'impact' });
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 100);
+  assert.equal(instance.getStatus().fadeParked, null);
+  await assert.rejects(instance.startFade({ direction: 'out', seconds: 1, level: 30, tag: 'dj' }), /inválida/);
+});

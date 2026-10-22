@@ -1,18 +1,27 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, session, dialog, Tray, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, session, dialog, Tray, Menu, protocol } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { AudioController } = require('./system-audio');
+const health = require('./health');
+const { MusicLibrary, EXTENSIONS, serveTrack } = require('./library');
 
 let window;
 let tray;
 let controller;
+let library;
 let initialization;
 let quitting = false;
 let closing = false;
+// Windows paths are case-insensitive: Chromium reports the drive letter in upper case even when the app was started from "c:\...".
+const sameURL = (a, b) => a.toLowerCase() === b.toLowerCase();
 const pageURL = pathToFileURL(path.join(__dirname, 'index.html')).href;
-const allowedFiles = new Set(['index.html', 'styles.css', 'app.js', 'pro-state.js', 'audio-math.js'].map(file => pathToFileURL(path.join(__dirname, file)).href));
+const allowedFiles = ['index.html', 'styles.css', 'app.js', 'pro-state.js', 'audio-math.js', 'bpm.js'].map(file => pathToFileURL(path.join(__dirname, file)).href);
+
+// Music plays from laquila-media://track/<id>. Only files the user added to the playlist can be served.
+const MEDIA_PREFIX = 'laquila-media://track/';
+protocol.registerSchemesAsPrivileged([{ scheme: 'laquila-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 function showWindow() {
   if (closing || !window || window.isDestroyed()) return;
@@ -28,22 +37,48 @@ else {
   app.whenReady().then(() => {
     app.setAppUserModelId('br.com.bassboost.desktop');
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-    session.defaultSession.setPermissionCheckHandler(() => false);
+    // 'media' is granted only to the permission *check* so enumerateDevices shows output names; requests (getUserMedia) stay denied.
+    session.defaultSession.setPermissionCheckHandler((_contents, permission) => permission === 'media');
     session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
-      callback({ cancel: !allowedFiles.has(details.url.split('#')[0]) });
+      callback({ cancel: !details.url.startsWith(MEDIA_PREFIX) && !allowedFiles.some(file => sameURL(file, details.url.split('#')[0])) });
+    });
+    library = new MusicLibrary(app.getPath('userData'));
+    protocol.handle('laquila-media', request => {
+      const url = new URL(request.url);
+      const file = url.hostname === 'track' ? library.resolve(decodeURIComponent(url.pathname.slice(1))) : null;
+      // CORS headers let the page analyse the audio (spectrum); without them Chromium hides the samples.
+      const withCors = response => { response.headers.set('Access-Control-Allow-Origin', '*'); response.headers.set('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges'); return response; };
+      if (!file) return withCors(new Response('Não encontrado', { status: 404 }));
+      return serveTrack(file, request.headers.get('range')).catch(error => { console.error('laquila-media:', error.message); return new Response('Erro ao ler o arquivo', { status: 500 }); }).then(withCors);
     });
     controller = new AudioController({ userData: app.getPath('userData') });
-    initialization = controller.initialize().catch(error => {
+    initialization = Promise.all([library.load(), controller.initialize()]).catch(error => {
       controller.apoState = 'error';
       controller.apoError = `Não foi possível iniciar: ${error.message}`;
     });
+    // Optional start-up switch (e.g. in a shortcut): begin the event with the browsers already muted.
+    if (process.argv.includes('--silenciar-navegadores')) initialization.then(() => controller.setBrowserGuard(true)).catch(error => console.error('Silenciar navegadores:', error.message));
 
+    const authorize = event => {
+      if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || !sameURL(event.senderFrame.url, pageURL))
+        throw new Error('Origem da solicitação não autorizada.');
+    };
+    // Same origin rules, but the reply carries data instead of the controller status.
+    function handleData(channel, action) {
+      ipcMain.handle(channel, async (event, ...args) => {
+        authorize(event);
+        try {
+          if (closing) throw new Error('O aplicativo está fechando.');
+          await initialization;
+          return { ok: true, data: await action(...args) };
+        } catch (error) { return { ok: false, error: error.message }; }
+      });
+    }
     function handle(channel, action) {
       ipcMain.handle(channel, async (event, ...args) => {
-        if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== pageURL)
-          throw new Error('Origem da solicitação não autorizada.');
+        authorize(event);
         try {
-          if (closing) throw new Error('O BassBoost está fechando.');
+          if (closing) throw new Error('O Laquila Eventos está fechando.');
           await initialization;
           await action(...args);
           return { ok: true, status: controller.getStatus() };
@@ -56,6 +91,47 @@ else {
     };
     handle('bassboost:setBass', singleArgument(value => controller.setBass(value)));
     handle('bassboost:setVolume', singleArgument(value => controller.setVolume(value)));
+    handle('bassboost:fade', singleArgument(value => controller.startFade(value)));
+    handleData('bassboost:listMusic', async (...args) => {
+      if (args.length) throw new Error('Solicitação inválida.');
+      return { tracks: await library.list(), error: library.loadError || '' };
+    });
+    handleData('bassboost:addMusic', async (...args) => {
+      if (args.length) throw new Error('Solicitação inválida.');
+      const choice = await dialog.showOpenDialog(window, { title: 'Adicionar músicas', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Músicas', extensions: EXTENSIONS }] });
+      if (choice.canceled) return { added: 0, skipped: 0, tracks: await library.list() };
+      const result = await library.add(choice.filePaths);
+      return { ...result, tracks: await library.list() };
+    });
+    handleData('bassboost:removeMusic', async (...args) => {
+      if (args.length !== 1 || typeof args[0] !== 'string' || args[0].length > 64) throw new Error('Solicitação inválida.');
+      await library.remove(args[0]);
+      return { tracks: await library.list() };
+    });
+    handleData('bassboost:setTrackLoop', async (...args) => {
+      if (args.length !== 2 || typeof args[0] !== 'string' || args[0].length > 64) throw new Error('Solicitação inválida.');
+      await library.setLoop(args[0], args[1]);
+      return { tracks: await library.list() };
+    });
+    handleData('bassboost:clearMusic', async (...args) => {
+      if (args.length) throw new Error('Solicitação inválida.');
+      await library.clear();
+      return { tracks: [] };
+    });
+    handle('bassboost:setBrowserGuard', singleArgument(value => controller.setBrowserGuard(value)));
+    handleData('bassboost:getAudio', (...args) => {
+      if (args.length) throw new Error('Solicitação inválida.');
+      return controller.getAudioReport();
+    });
+    // Cheap memory figures on every call; the PowerShell details (top processes, sounds, startup) only on request.
+    handleData('bassboost:getHealth', async (...args) => {
+      const options = args[0];
+      if (args.length > 1 || (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => key !== 'details' && key !== 'force') || Object.values(options).some(value => typeof value !== 'boolean'))))
+        throw new Error('Opções inválidas.');
+      const result = { memory: health.memory() };
+      if (options?.details) result.details = await health.details({ force: Boolean(options.force) });
+      return result;
+    });
     handle('bassboost:setBypass', singleArgument(value => controller.setBypass(value)));
     handle('bassboost:setProtecao', singleArgument(value => controller.setProtecao(value)));
     handle('bassboost:setPro', singleArgument(value => controller.setPro(value)));
@@ -74,7 +150,9 @@ else {
 
     window = new BrowserWindow({
       width: 820, height: 560, minWidth: 680, minHeight: 480,
-      title: 'BassBoost', backgroundColor: '#101112', show: false,
+      title: 'Laquila Eventos', backgroundColor: '#101112', show: false,
+      // The page draws its own two-colour title; Windows keeps the native minimise/maximise/close buttons.
+      titleBarStyle: 'hidden', titleBarOverlay: { color: '#101112', symbolColor: '#c8cbc2', height: 32 },
       icon: app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(__dirname, 'build', 'icon.ico'),
       autoHideMenuBar: true,
       webPreferences: {
@@ -85,9 +163,9 @@ else {
     });
     window.setMenu(null);
     tray = new Tray(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(__dirname, 'build', 'icon.ico'));
-    tray.setToolTip('BassBoost — clique para abrir');
+    tray.setToolTip('Laquila Eventos — clique para abrir');
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Abrir BassBoost', click: showWindow },
+      { label: 'Abrir Laquila Eventos', click: showWindow },
       { type: 'separator' },
       { label: 'Sair', click: () => app.quit() }
     ]));
@@ -109,7 +187,7 @@ else {
     window.once('ready-to-show', () => window.show());
     window.loadFile(path.join(__dirname, 'index.html'));
   }).catch(error => {
-    dialog.showErrorBox('BassBoost', `Não foi possível abrir o programa.\n${error.message}`);
+    dialog.showErrorBox('Laquila Eventos', `Não foi possível abrir o programa.\n${error.message}`);
     app.quit();
   });
 
@@ -125,8 +203,8 @@ else {
         await initialization;
         const result = await controller.close();
         if (result.settingsError || (result.apoError && controller.apoState !== 'missing'))
-          dialog.showErrorBox('BassBoost — alterações pendentes', [result.apoError, result.settingsError].filter(Boolean).join('\n') + '\nO Equalizer APO mantém a última configuração gravada com sucesso.');
-      } catch (error) { dialog.showErrorBox('BassBoost', `Falha ao concluir a gravação: ${error.message}`); }
+          dialog.showErrorBox('Laquila Eventos — alterações pendentes', [result.apoError, result.settingsError].filter(Boolean).join('\n') + '\nO Equalizer APO mantém a última configuração gravada com sucesso.');
+      } catch (error) { dialog.showErrorBox('Laquila Eventos', `Falha ao concluir a gravação: ${error.message}`); }
       finally { quitting = true; app.quit(); }
     })();
   });

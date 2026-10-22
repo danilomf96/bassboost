@@ -35,7 +35,7 @@ if not exist "%~dp0.cache\atalho.txt" (
 )
 start "" "%~dp0node_modules\electron\dist\electron.exe" "%~dp0."
 if errorlevel 1 (
-  echo O BassBoost nao iniciou.
+  echo O Laquila Eventos nao iniciou.
   pause
   exit /b 1
 )

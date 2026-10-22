@@ -1,4 +1,8 @@
-# BassBoost — edição profissional
+# Laquila Eventos (antigo BassBoost)
+
+O aplicativo foi renomeado para **Laquila Eventos**: título da janela, cabeçalho, bandeja e mensagens. Arquivos, `BassBoost.exe`, atalho `.lnk`, pasta de preferências e identificador interno continuam com o nome antigo, para não perder ajustes nem atalhos fixados.
+
+## Edição profissional
 
 Painel offline para Windows 11 x64, Electron 44 e Equalizer APO. Não reproduz música: controla o volume mestre e gera filtros para o áudio do sistema.
 
@@ -27,6 +31,39 @@ O status ativo confirma a gravação dos filtros, não uma medição do som. O A
 - **GRAVE:** 0 a +18 dB, passo 0,5. **VOLUME:** 0–100% controla o Windows; 100–200% mantém o Windows em 100% e acrescenta 0 a +10 dB.
 - Com a janela focada, `B` alterna BYPASS e `R` restaura o grave. `↑`/`↓` fora dos knobs mudam o volume em 5 pontos. Campos de entrada não acionam esses atalhos.
 - **BYPASS global** remove todos os efeitos próprios do BassBoost: grave, EQ profissional, preamp extra, canais, ambiente e qualquer inclusão de pitch. O volume mestre continua funcionando.
+
+## Fade in e fade out
+
+Na barra inferior, **FADE IN** e **FADE OUT** movem o volume mestre do Windows por rampa linear. Cada botão tem sua duração ao lado; o FADE IN seco tem também o nível final. As escolhas são lembradas.
+
+- **FADE IN seco (impacto):** de onde o volume está (por exemplo, 50% de repouso) até **100%** ou **90%**, em 0,3 s por padrão (0,1 a 10 s). Ex.: com o som em 30–35%, um toque o leva a 100% quase de imediato.
+- **Botão lento (FADE OUT ↔ FADE IN):** o primeiro toque baixa até 0 em 5 s por padrão (2 a 30 s) e guarda o nível de onde saiu; o rótulo passa a **FADE IN**, e o toque seguinte sobe de volta a esse nível na mesma duração. Tocar no meio da rampa inverte o sentido a partir do nível atual.
+- **APRESENTADOR:** baixa o volume em fade suave até o nível de som ambiente (30% por padrão; 20 a 50%) em 2 s por padrão (1 a 5 s), para o apresentador chamar o palestrante com a música ao fundo. Guarda o volume de antes e passa a se chamar **VOLTAR**: o toque seguinte sobe de volta a ele na mesma duração. O FADE IN de impacto também pode tirar do som ambiente direto para 90% ou 100%.
+- Clicar no mesmo botão durante a rampa a interrompe onde está; o botão oposto inverte a partir do nível atual. Mexer no knob de volume cancela a rampa e esquece o nível guardado.
+- O fade atua só no volume do Windows (o boost acima de 100% é mantido) e vale para todo o som do sistema, não para um aplicativo específico. Uma mesa de som externa não é afetada. Fechar o BassBoost durante a rampa a conclui de imediato.
+
+## Player (primeira etapa)
+
+A aba **Player** toca músicas do computador sem usar navegador.
+
+- **+ Adicionar músicas** abre o seletor de arquivos (MP3, M4A, AAC, WAV, FLAC, OGG, OPUS; WMA e AC3 não tocam no Electron). A playlist guarda até 500 músicas e é salva em `playlist.json`, na pasta de preferências, então volta ao reabrir. Arquivos movidos ou apagados aparecem como "arquivo não encontrado".
+- Controles: tocar/pausar, anterior (volta ao início se passou de 3 s), próxima, barra de progresso com busca, volume do player e **Avançar sozinho** (ligado por padrão).
+- O app não copia nem altera os arquivos. Eles são lidos aos poucos por um protocolo interno (`laquila-media://`, com suporte a busca por trechos), então a música não é carregada inteira na memória. O protocolo só serve arquivos que estão na playlist, e a interface nunca recebe os caminhos.
+- **Espectro de frequência:** barras de 30 Hz a 16 kHz em escala logarítmica, com marca de pico, abaixo da barra de progresso. O analisador ouve uma cópia do áudio do player (por isso mostra a música mesmo com o volume do player baixo) e não altera a saída do palco. Só desenha enquanto a música toca e a janela está visível. Não mede o som da pré-escuta nem o que sai das caixas.
+- **Loop com BPM (como o loop do DJ):** na linha LOOP do Player, informe o **BPM** (botão **Detectar**, **Tap** no ritmo ou digitado), o **Início** (digitado, **Marcar** na posição atual ou **Na batida**, que encaixa no tempo mais próximo depois de detectar) e o **Tamanho** em tempos (4 a 64). O fim é calculado: início + tempos × 60 ÷ BPM (16 tempos a 128 BPM = 7,5 s). O trecho aparece na barra de progresso e fica salvo na playlist.
+  - A música com loop toca pelo Web Audio, decodificada inteira na memória (≈ 65 MB por 3 min), e volta ao início do loop na amostra exata, com uma transição de 4 ms para não estalar.
+  - O loop vem ligado sempre que a música começa. **LOOP** (ou a tecla **L**) desliga: a música segue normalmente a partir de onde está. Ligar de novo depois de passar do trecho volta direto ao início do loop.
+  - A detecção funciona bem em música com batida marcada; se a confiança vier baixa, confira com Tap. A pré-escuta no fone toca a música inteira, sem loop.
+- O volume do player é independente do volume do Windows; os FADE IN/OUT do rodapé continuam agindo no volume do Windows.
+- Ainda não existem: arrastar e soltar arquivos, reordenar, gatilhos, áudio de apresentação, BPM e mixagem. São as próximas etapas.
+
+## Saúde do PC (para o evento)
+
+- **RAM no cabeçalho:** o chip "RAM 87%" mostra a memória física em uso (mesma conta do Gerenciador de Tarefas) e muda de cor: verde abaixo de 80%, âmbar de 80%, vermelho a partir de 90%. Clique nele para abrir a aba.
+- **Aba Saúde do PC:** barra de RAM com orientação, os seis maiores consumidores de memória, o nome da saída de áudio padrão (confira se é a saída P2/fone), as fontes de som abertas agora (quem está **tocando**, quem está **mudo**, quais são navegadores), quantos eventos do Windows ainda tocam som e os programas que iniciam com o Windows. Atualiza a cada 3 s com a aba aberta.
+- **Silenciar navegadores:** liga o mudo por aplicativo do Windows em Chrome, Edge, Firefox, Brave, Opera, Vivaldi e similares e repete a cada 2 s para pegar abas novas. Não altera o volume mestre nem os fades. Ao desligar ou fechar o aplicativo, os navegadores voltam a tocar.
+- Para já abrir com os navegadores silenciados, inicie com o argumento `--silenciar-navegadores` (por exemplo, no atalho).
+- Tudo é leitura, exceto o mudo dos navegadores. O aplicativo não fecha programas, não muda o esquema de sons do Windows e não altera a inicialização: só informa.
 
 ## EQ profissional
 

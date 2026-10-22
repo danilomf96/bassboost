@@ -3,25 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
-    <title>BassBoost</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src laquila-media:; connect-src laquila-media:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Laquila Eventos</title>
     <link rel="stylesheet" href="styles.css" />
     <script src="pro-state.js" defer></script>
     <script src="audio-math.js" defer></script>
+    <script src="bpm.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
-    <main class="app-shell" id="appShell" aria-label="Painel de áudio BassBoost" aria-busy="true">
+    <div class="window-titlebar" aria-hidden="true"><span class="titlebar-icon"><svg viewBox="0 0 28 28" fill="none"><path d="M4 12v4m5-8v12m5-16v20m5-16v12m5-8v4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg></span><span>Laquila <span class="titlebar-accent">Eventos</span></span></div>
+    <main class="app-shell" id="appShell" aria-label="Painel de áudio Laquila Eventos" aria-busy="true">
       <header class="app-header">
-        <div class="brand">
-          <span class="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 28 28" fill="none"><path d="M4 12v4m5-8v12m5-16v20m5-16v12m5-8v4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg>
-          </span>
-          <div><h1>Bass<span>Boost</span></h1><p class="brand-caption">TODO O SOM. DO SEU JEITO.</p></div>
-        </div>
         <div class="system-status">
-          <div id="statusIndicator" class="status-indicator" data-state="checking" role="status" aria-live="polite">
-            <span class="status-led" aria-hidden="true"></span><span id="statusText">Verificando...</span>
+          <div class="status-row">
+            <button id="ramChip" type="button" class="ram-chip" data-level="ok" title="Memória RAM em uso. Clique para abrir Saúde do PC.">RAM <output id="ramValue">—</output></button>
+            <!-- Hidden on screen (the BYPASS button already shows its state); kept for screen readers and errors are still shown as notifications. -->
+            <div id="statusIndicator" class="status-indicator sr-only" data-state="checking" role="status" aria-live="polite">
+              <span class="status-led" aria-hidden="true"></span><span id="statusText">Verificando...</span>
+            </div>
           </div>
           <button id="setupButton" type="button" class="text-button" hidden>Configurar Equalizer APO <span aria-hidden="true">↗</span></button>
         </div>
@@ -29,10 +29,12 @@
 
       <nav class="panel-tabs" id="mainTabs" role="tablist" aria-label="Seções do painel">
         <button id="tabMain" type="button" role="tab" aria-selected="true" aria-controls="controlsPanel">Painel</button>
+        <button id="tabPlayer" type="button" role="tab" aria-selected="false" aria-controls="playerPanel" tabindex="-1">Player</button>
         <button id="tabEq" type="button" role="tab" aria-selected="false" aria-controls="eqPanel" tabindex="-1">Equalização</button>
         <button id="tabChannels" type="button" role="tab" aria-selected="false" aria-controls="channelsPanel" tabindex="-1">Canais</button>
         <button id="tabRoom" type="button" role="tab" aria-selected="false" aria-controls="roomPanel" tabindex="-1">Ambientes</button>
         <button id="tabPitch" type="button" role="tab" aria-selected="false" aria-controls="pitchPanel" tabindex="-1">432 Hz</button>
+        <button id="tabHealth" type="button" role="tab" aria-selected="false" aria-controls="healthPanel" tabindex="-1">Saúde do PC</button>
       </nav>
       <div class="workspace">
       <section id="controlsPanel" class="control-panel" role="tabpanel" aria-labelledby="tabMain">
@@ -70,6 +72,41 @@
           </div>
           <div class="knob-readout"><div class="value-line"><output id="volumeValue" class="knob-value" for="volumeKnob">—</output><span class="value-unit">%</span><span id="boostBadge" class="boost-badge" hidden>BOOST</span></div><p id="volumeHint" class="knob-hint">Lendo volume do Windows...</p></div>
         </div>
+      </section>
+
+      <section id="playerPanel" class="advanced-panel scroll-panel player-panel" role="tabpanel" tabindex="0" aria-labelledby="tabPlayer" hidden>
+        <div class="panel-topline"><h2>PLAYER</h2><span id="playerCount" class="panel-caption">0 músicas</span></div>
+        <div class="now-playing">
+          <div class="now-top"><p id="nowTitle" class="now-title">Nenhuma música tocando</p><label class="player-volume">Volume <input id="playerVolume" type="range" min="0" max="100" step="1" value="100" /><output id="playerVolumeValue" for="playerVolume">100%</output></label></div>
+          <div class="player-line">
+            <div class="transport">
+              <button id="prevButton" type="button" class="transport-button" aria-label="Música anterior" title="Anterior" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg></button>
+              <button id="playButton" type="button" class="transport-button transport-main" aria-label="Tocar" title="Tocar / pausar" disabled><svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg><svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg></button>
+              <button id="nextButton" type="button" class="transport-button" aria-label="Próxima música" title="Próxima" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z" /></svg></button>
+            </div>
+            <div class="seek-line"><output id="timeCurrent" class="time">0:00</output><div class="seek-track"><input id="seekBar" type="range" min="0" max="1000" step="1" value="0" disabled aria-label="Posição da música" /><span id="loopRegion" class="loop-region" hidden></span></div><output id="timeTotal" class="time">0:00</output></div>
+          </div>
+          <div class="loop-row" id="loopRow">
+            <button id="loopButton" type="button" class="bypass-button loop-button" aria-pressed="false" disabled title="Liga ou desliga o loop. Ao desligar, a música segue a partir do ponto atual. Atalho: L."><span class="button-led" aria-hidden="true"></span>LOOP</button>
+            <label class="loop-field">BPM <input id="loopBpm" type="number" min="40" max="250" step="0.01" placeholder="—" /></label>
+            <button id="loopDetect" type="button" class="compact-button" title="Mede o BPM e a batida da música">Detectar</button>
+            <button id="loopTap" type="button" class="compact-button" title="Toque no ritmo da música para medir o BPM">Tap</button>
+            <label class="loop-field">Início <input id="loopStart" type="number" min="0" step="0.001" placeholder="—" /> s</label>
+            <button id="loopMark" type="button" class="compact-button" title="Marca o início do loop na posição atual da música">Marcar</button>
+            <button id="loopSnap" type="button" class="compact-button" title="Ajusta o início à batida mais próxima (precisa do BPM detectado)">Na batida</button>
+            <label class="loop-field">Tamanho <select id="loopBeats"><option value="4">4 tempos</option><option value="8">8 tempos</option><option value="16">16 tempos</option><option value="32">32 tempos</option><option value="64">64 tempos</option></select></label>
+            <span id="loopInfo" class="loop-info"></span>
+            <button id="loopRemove" type="button" class="text-button" hidden>Remover loop</button>
+          </div>
+          <div class="spectrum"><canvas id="spectrumCanvas" role="img" aria-label="Espectro de frequência da música no player"></canvas><div class="spectrum-scale" aria-hidden="true"><span>60</span><span>250</span><span>1k</span><span>4k</span><span>12k</span></div></div>
+        </div>
+        <div class="output-row">
+          <label class="output-field">Palco (P2) <select id="stageOutput"><option value="">Padrão do Windows</option></select></label>
+          <label class="output-field">Fone (pré-escuta) <select id="cueOutput"><option value="">Padrão do Windows</option></select></label>
+        </div>
+        <div id="cueBar" class="cue-bar" hidden><span id="cueLabel">Pré-ouvindo</span><button id="cueStop" type="button" class="compact-button">Parar pré-escuta</button></div>
+        <ol id="trackList" class="track-list" aria-label="Playlist"></ol>
+        <div class="panel-footline"><div class="player-actions"><button id="addMusicButton" type="button" class="compact-button">+ Adicionar músicas</button><button id="clearMusicButton" type="button" class="text-button" disabled>Limpar lista</button></div><div class="protection-control"><button id="autoNextToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="autoNextLabel"><span class="switch-thumb"></span></button><label id="autoNextLabel" for="autoNextToggle">Avançar sozinho</label></div></div>
       </section>
 
       <section id="eqPanel" class="advanced-panel eq-panel" role="tabpanel" aria-labelledby="tabEq" hidden>
@@ -116,6 +153,33 @@
         <p class="panel-note">Instalação manual: adicione um VST2 x64 compatível à pasta VSTPlugins do Equalizer APO. A afinação só é liberada após validar o plugin e medir 432 Hz; instalar a DLL não basta. VST3 não é compatível.</p>
         <p id="pitchQuality" class="panel-note">Qualidade não avaliada · microfone não verificado.</p><p class="panel-note">Ajuste de −31,77 cents, sem mudar a taxa de amostragem. Pode haver latência não compensada e eco com “Ouvir este dispositivo”. Aplicativos em modo exclusivo/raw podem ignorar o APO.</p>
       </section>
+
+      <section id="healthPanel" class="advanced-panel scroll-panel" role="tabpanel" tabindex="0" aria-labelledby="tabHealth" hidden>
+        <div class="panel-topline"><h2>SAÚDE DO PC PARA O EVENTO</h2><span id="healthVerdict" class="verification-badge">Verificando...</span></div>
+        <div class="health-grid">
+          <div class="health-card">
+            <h3>Memória RAM</h3>
+            <div class="ram-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Memória RAM em uso" id="ramMeter"><span id="ramMeterFill"></span></div>
+            <p id="ramDetail" class="health-line">Lendo memória...</p>
+            <p id="ramAdvice" class="panel-note"></p>
+            <h3>Maiores consumidores</h3>
+            <ul id="topProcesses" class="health-list"></ul>
+          </div>
+          <div class="health-card">
+            <h3>Saída de áudio</h3>
+            <p id="audioDevice" class="health-line">Lendo saída...</p>
+            <p class="panel-note">A saída P2 (fone) do notebook aparece aqui quando o cabo está ligado. Confirme o nome antes do evento.</p>
+            <h3>Fontes de som agora</h3>
+            <ul id="audioSessions" class="health-list"></ul>
+            <div class="protection-control health-switch"><button id="browserGuardToggle" type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="browserGuardLabel" aria-describedby="browserGuardHelp"><span class="switch-thumb"></span></button><label id="browserGuardLabel" for="browserGuardToggle">Silenciar navegadores</label></div>
+            <p id="browserGuardHelp" class="panel-note">Silencia o áudio de Chrome, Edge, Firefox e similares e repete a cada 2 s para pegar abas novas. Ao fechar o aplicativo, os navegadores voltam a tocar.</p>
+            <h3>Sons e programas do Windows</h3>
+            <p id="soundScheme" class="health-line">Verificando...</p>
+            <p id="startupList" class="panel-note"></p>
+          </div>
+        </div>
+        <div class="panel-footline"><p id="healthUpdated" class="panel-note"></p><button id="healthRefresh" type="button" class="compact-button">Atualizar agora</button></div>
+      </section>
       </div>
 
       <section class="response-panel" aria-labelledby="responseTitle">
@@ -125,6 +189,9 @@
 
       <footer class="toolbar">
         <button id="bypassButton" type="button" class="bypass-button" aria-pressed="false" disabled title="Liga ou desliga os filtros. O volume do Windows continua funcionando. Atalho: B."><span class="button-led" aria-hidden="true"></span>BYPASS</button>
+        <div class="fade-control" role="group" aria-label="Fade in do volume do Windows"><button id="fadeInButton" type="button" class="bypass-button fade-button" aria-pressed="false" disabled title="Sobe o volume do Windows até o nível escolhido à direita. Clique de novo para parar.">FADE IN</button><select id="fadeInDuration" aria-label="Duração do fade in" title="Duração"><option value="0.1">0,1 s</option><option value="0.2">0,2 s</option><option value="0.3">0,3 s</option><option value="0.5">0,5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="5">5 s</option><option value="10">10 s</option></select><select id="fadeInLevel" aria-label="Nível final do fade in" title="Nível final do fade in"><option value="90">90%</option><option value="100">100%</option></select></div>
+        <div class="fade-control" role="group" aria-label="Fade out do volume do Windows"><button id="fadeOutButton" type="button" class="bypass-button fade-button" aria-pressed="false" disabled title="Baixa o volume do Windows até zero, na duração escolhida. Aperte de novo para voltar (FADE IN).">FADE OUT</button><select id="fadeOutDuration" aria-label="Duração do fade out" title="Duração"><option value="2">2 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option></select></div>
+        <div class="fade-control" role="group" aria-label="Fade do apresentador"><button id="presenterButton" type="button" class="bypass-button fade-button" aria-pressed="false" disabled title="Baixa o volume do Windows ao nível de som ambiente enquanto o apresentador chama o palestrante. Aperte de novo para voltar.">APRESENTADOR</button><select id="presenterDuration" aria-label="Duração do fade do apresentador" title="Duração"><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option></select><select id="presenterLevel" aria-label="Nível do som ambiente durante o apresentador" title="Nível do som ambiente"><option value="20">20%</option><option value="25">25%</option><option value="30">30%</option><option value="35">35%</option><option value="40">40%</option><option value="50">50%</option></select></div>
         <div class="protection-control"><button id="protectionToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="protectionLabel" aria-describedby="protectionHelp" disabled><span class="switch-thumb"></span></button><label id="protectionLabel" for="protectionToggle">Proteção contra distorção</label><span class="info-wrap"><button type="button" class="info-button" aria-label="Sobre a proteção contra distorção" aria-describedby="protectionHelp">i</button><span id="protectionHelp" class="tooltip" role="tooltip">Reduz o pré-amplificador para dar espaço ao grave. Ainda pode haver distorção com ganhos altos; nesse caso, diminua o grave ou o volume.</span></span></div>
         <div class="persistence-info info-wrap"><button type="button" class="persistence-button" aria-describedby="persistenceHelp"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.75v6.5M4.4 3.6a5.75 5.75 0 1 0 7.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg><span>Efeito persistente</span></button><span id="persistenceHelp" class="tooltip" role="tooltip">O Equalizer APO mantém o efeito mesmo com o BassBoost fechado. Ative BYPASS antes de fechar para desativar os filtros.</span></div>
       </footer>
@@ -136,19 +203,19 @@
       <section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="setupTitle" aria-describedby="setupDescription" tabindex="-1">
         <div class="setup-eyebrow"><span class="setup-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-6 6v4m0-4a6 6 0 0 1-6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg></span>CONFIGURAÇÃO DO SISTEMA</div>
         <h2 id="setupTitle">Prepare o som do seu PC.</h2>
-        <p id="setupDescription" class="setup-description">O BassBoost usa o Equalizer APO para aplicar o grave em todos os aplicativos do Windows.</p>
+        <p id="setupDescription" class="setup-description">O Laquila Eventos usa o Equalizer APO para aplicar o grave em todos os aplicativos do Windows.</p>
 
         <div id="setupMissing">
           <ol class="setup-steps">
             <li><span class="step-number" aria-hidden="true">01</span><div><strong>Instale o Equalizer APO</strong><p>Se já estiver instalado, verifique se a pasta de configuração está disponível.</p></div></li>
             <li><span class="step-number" aria-hidden="true">02</span><div><strong>Selecione sua saída de áudio</strong><p>No Device Selector (ou Configurator) do Equalizer APO, marque seus alto-falantes ou fones e reinicie o Windows.</p></div></li>
-            <li><span class="step-number" aria-hidden="true">03</span><div><strong>Volte para o BassBoost</strong><p>Verifique novamente para liberar o grave e o boost de volume.</p></div></li>
+            <li><span class="step-number" aria-hidden="true">03</span><div><strong>Volte para o Laquila Eventos</strong><p>Verifique novamente para liberar o grave e o boost de volume.</p></div></li>
           </ol>
         </div>
 
         <div id="setupPermission" class="permission-panel" hidden>
           <div class="permission-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m12 3 8 3v5c0 4.5-3.3 7.7-8 10-4.7-2.3-8-5.5-8-10V6l8-3Z" stroke="currentColor" stroke-width="1.5" /><path d="M12 8v5m0 3h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></div>
-          <div><strong>Permita salvar os filtros de áudio</strong><p>O Windows vai pedir autorização de administrador para liberar a escrita na pasta de configuração do Equalizer APO. Depois disso, o BassBoost funciona sem administrador.</p><p class="permission-note">O conteúdo existente de config.txt será preservado, com uma cópia de segurança antes da alteração.</p></div>
+          <div><strong>Permita salvar os filtros de áudio</strong><p>O Windows vai pedir autorização de administrador para liberar a escrita na pasta de configuração do Equalizer APO. Depois disso, o Laquila Eventos funciona sem administrador.</p><p class="permission-note">O conteúdo existente de config.txt será preservado, com uma cópia de segurança antes da alteração.</p></div>
         </div>
 
         <p id="setupError" class="setup-error" role="alert" hidden></p>

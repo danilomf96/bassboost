@@ -5,7 +5,7 @@
   const api = window.bassboost;
   const math = window.BassBoostMath;
   const proState = window.BassBoostPro;
-  const elements = Object.fromEntries(['appShell', 'bassKnob', 'volumeKnob', 'bassValue', 'volumeValue', 'bassHint', 'volumeHint', 'boostBadge', 'statusIndicator', 'statusText', 'setupButton', 'responseCanvas', 'responsePlot', 'curveState', 'bypassButton', 'protectionToggle', 'notification', 'setupOverlay', 'setupMissing', 'setupPermission', 'setupTitle', 'setupDescription', 'setupFootnote', 'setupError', 'retryButton', 'permissionButton', 'continueButton'].map(id => [id, $(id)]));
+  const elements = Object.fromEntries(['appShell', 'bassKnob', 'volumeKnob', 'bassValue', 'volumeValue', 'bassHint', 'volumeHint', 'boostBadge', 'statusIndicator', 'statusText', 'setupButton', 'responseCanvas', 'responsePlot', 'curveState', 'bypassButton', 'fadeInButton', 'fadeOutButton', 'fadeInDuration', 'fadeInLevel', 'fadeOutDuration', 'presenterButton', 'presenterDuration', 'presenterLevel', 'ramChip', 'ramValue', 'browserGuardToggle', 'protectionToggle', 'notification', 'setupOverlay', 'setupMissing', 'setupPermission', 'setupTitle', 'setupDescription', 'setupFootnote', 'setupError', 'retryButton', 'permissionButton', 'continueButton'].map(id => [id, $(id)]));
   let status = null;
   const optimistic = new Map();
   const optimisticPro = new Map();
@@ -84,7 +84,19 @@
     elements.setupButton.hidden = ready || view.apoState === 'checking';
     elements.bypassButton.disabled = !ready;
     elements.bypassButton.setAttribute('aria-pressed', String(view.bypass));
+    for (const [tag, button] of [['impact', elements.fadeInButton], ['slow', elements.fadeOutButton], ['presenter', elements.presenterButton]]) {
+      button.disabled = !view.volumeAvailable;
+      button.setAttribute('aria-pressed', String(Boolean(view.fading) && view.fadingTag === tag));
+    }
+    // The slow and presenter buttons alternate: the first press parks the volume, the next one fades back to it.
+    const returning = isReturning(view, 'slow');
+    elements.fadeOutButton.textContent = returning ? 'FADE IN' : 'FADE OUT';
+    elements.presenterButton.textContent = isReturning(view, 'presenter') ? 'VOLTAR' : 'APRESENTADOR';
+    elements.fadeOutButton.title = returning ? 'Sobe o volume de volta ao nível de antes do FADE OUT, na duração escolhida.' : 'Baixa o volume do Windows até zero, na duração escolhida. Aperte de novo para voltar (FADE IN).';
+    elements.browserGuardToggle.disabled = !view.volumeAvailable;
+    elements.browserGuardToggle.setAttribute('aria-checked', String(Boolean(view.browserGuard)));
     elements.protectionToggle.disabled = !ready || view.bypass;
+    elements.protectionToggle.title = !ready ? 'Disponível com o Equalizer APO configurado.' : view.bypass ? 'Bloqueada enquanto o BYPASS está ligado: desligue o BYPASS para mudar.' : '';
     elements.protectionToggle.setAttribute('aria-checked', String(view.protecao));
     elements.curveState.textContent = !ready ? 'PRÉVIA · NÃO APLICADA' : view.bypass ? 'BYPASS · RESPOSTA PLANA' : !view.format?.sampleRate ? 'PRÉVIA · TAXA INDISPONÍVEL' : applying ? 'APLICANDO AJUSTES...' : `EQ · ${view.format.sampleRate / 1000} kHz`;
     renderPro(view);
@@ -194,16 +206,49 @@
   bindKnob(elements.bassKnob, 'bass', 0.5);
   bindKnob(elements.volumeKnob, 'volume', 1);
   elements.bypassButton.addEventListener('click', () => command('setBypass', 'bypass', !viewState().bypass));
+  // A button "returns" while its own fade-down runs, or when the parked volume is its own.
+  function isReturning(view, tag) {
+    return view.fading ? view.fading === 'out' && view.fadingTag === tag : Boolean(view.fadeParked) && view.fadeParkedBy === tag;
+  }
+  // Dry fade in (impact) and slow fade out by default; the choices are remembered.
+  function rememberedSelect(select, key, fallback) {
+    let saved = null;
+    try { saved = localStorage.getItem(key); } catch {}
+    select.value = [...select.options].some(option => option.value === saved) ? saved : fallback;
+    select.addEventListener('change', () => { try { localStorage.setItem(key, select.value); } catch {} });
+  }
+  rememberedSelect(elements.fadeInDuration, 'bassboost.fade.in', '0.3');
+  rememberedSelect(elements.fadeInLevel, 'bassboost.fade.in.level', '100');
+  rememberedSelect(elements.fadeOutDuration, 'bassboost.fade.out', '5');
+  rememberedSelect(elements.presenterDuration, 'bassboost.fade.presenter', '2');
+  rememberedSelect(elements.presenterLevel, 'bassboost.fade.presenter.level', '30');
+  async function fade(request) {
+    try { update(await api.fade(request)); }
+    catch (error) { notify(error.message); }
+  }
+  elements.fadeInButton.addEventListener('click', () => fade({ direction: 'in', seconds: Number(elements.fadeInDuration.value), level: Number(elements.fadeInLevel.value), tag: 'impact' }));
+  elements.fadeOutButton.addEventListener('click', () => {
+    const seconds = Number(elements.fadeOutDuration.value);
+    fade(isReturning(viewState(), 'slow') ? { direction: 'in', seconds, level: 'last', tag: 'slow' } : { direction: 'out', seconds, level: 0, tag: 'slow' });
+  });
+  // Presenter: background music down to the ambient level while the speaker is called, then back.
+  elements.presenterButton.addEventListener('click', () => {
+    const seconds = Number(elements.presenterDuration.value);
+    fade(isReturning(viewState(), 'presenter') ? { direction: 'in', seconds, level: 'last', tag: 'presenter' } : { direction: 'out', seconds, level: Number(elements.presenterLevel.value), tag: 'presenter' });
+  });
   elements.protectionToggle.addEventListener('click', () => command('setProtecao', 'protecao', !viewState().protecao));
   document.addEventListener('keydown', event => {
-    if (!status || !elements.setupOverlay.hidden || event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input,select,textarea,[contenteditable],[role="tab"]') || event.target.matches('.scroll-panel,.eq-content')) return;
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    if (!status || !elements.setupOverlay.hidden || event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input,select,textarea,[contenteditable],[role="tab"]')) return;
+    // A focused scrolling panel keeps the arrows for scrolling; letter shortcuts still work there.
+    const scrolling = event.target.matches('.scroll-panel,.eq-content');
+    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !scrolling) {
       event.preventDefault();
       adjust('volume', (viewState().volume || 0) + (event.key === 'ArrowUp' ? 5 : -5));
     } else if (event.key.toLowerCase() === 'b' && !event.repeat && status.apoState === 'ready') {
       event.preventDefault();
       command('setBypass', 'bypass', !viewState().bypass);
     } else if (event.key.toLowerCase() === 'r') { event.preventDefault(); adjust('bass', 6); }
+    else if (event.key.toLowerCase() === 'l' && !event.repeat && typeof toggleLoop === 'function') { event.preventDefault(); toggleLoop(); }
   });
 
   // Keep optimistic values by top-level property: editing one band cannot erase
@@ -426,7 +471,7 @@
     elements.permissionButton.disabled = setupBusy || status.permissionBusy;
     elements.retryButton.disabled = setupBusy;
     elements.setupTitle.textContent = permission ? 'Libere a escrita dos filtros.' : failed ? 'Não foi possível salvar os filtros.' : 'Prepare o som do seu PC.';
-    elements.setupDescription.textContent = permission ? 'Autorize uma vez o acesso à pasta de configuração do Equalizer APO.' : failed ? 'Verifique a pasta de configuração e tente novamente. O estado anterior do APO pode continuar aplicado.' : 'O BassBoost usa o Equalizer APO para aplicar o grave em todos os aplicativos do Windows.';
+    elements.setupDescription.textContent = permission ? 'Autorize uma vez o acesso à pasta de configuração do Equalizer APO.' : failed ? 'Verifique a pasta de configuração e tente novamente. O estado anterior do APO pode continuar aplicado.' : 'O Laquila Eventos usa o Equalizer APO para aplicar o grave em todos os aplicativos do Windows.';
     elements.setupError.textContent = status.apoError;
     elements.setupError.hidden = !status.apoError;
     elements.setupFootnote.textContent = setupBusy ? 'Aguarde a verificação. Se solicitado, confirme a janela de administrador do Windows.' : 'O volume do Windows pode ser usado enquanto você configura o Equalizer APO.';
@@ -526,6 +571,639 @@
     context.stroke();
     canvas.setAttribute('aria-label', view.bypass ? 'Resposta plana em bypass: zero decibéis em todas as frequências.' : `Simulação do EQ e preamp em ${sampleRate / 1000} quilohertz, até ${Math.round(maxFrequency)} hertz. Grave mais ${view.bass} decibéis; pré-amplificador ${totalPreamp} decibéis. A curva não inclui a resposta da sala nem mede o áudio real.`);
   }
+
+  // Saúde do PC: RAM sempre visível no cabeçalho; detalhes e fontes de som só com a aba aberta.
+  const health = { memory: null, details: null, audio: null, audioError: '', error: '', at: 0 };
+  let healthBusy = false;
+  const gigabytes = mb => (mb / 1024).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const healthOpen = () => !$('healthPanel').hidden;
+  function listItem(list, name, tag, tagClass = '') {
+    const item = document.createElement('li');
+    const label = document.createElement('span'); label.textContent = name; item.append(label);
+    if (tag) { const mark = document.createElement('span'); mark.className = 'tag ' + tagClass; mark.textContent = tag; item.append(mark); }
+    list.append(item);
+  }
+  function renderHealth() {
+    const memory = health.memory;
+    if (memory) {
+      elements.ramChip.dataset.level = memory.level;
+      elements.ramValue.textContent = memory.percent + '%';
+      elements.ramChip.title = `RAM: ${gigabytes(memory.usedMB)} de ${gigabytes(memory.totalMB)} GB em uso, ${gigabytes(memory.freeMB)} GB livres. Clique para abrir Saúde do PC.`;
+    }
+    if (!healthOpen()) return;
+    const verdict = $('healthVerdict');
+    if (memory) {
+      verdict.dataset.level = memory.level;
+      verdict.textContent = { ok: 'Saudável', high: 'RAM alta', critical: 'RAM crítica' }[memory.level];
+      $('ramMeter').dataset.level = memory.level;
+      $('ramMeter').setAttribute('aria-valuenow', String(memory.percent));
+      $('ramMeterFill').style.width = memory.percent + '%';
+      $('ramDetail').textContent = `${memory.percent}% em uso · ${gigabytes(memory.usedMB)} de ${gigabytes(memory.totalMB)} GB · ${gigabytes(memory.freeMB)} GB livres ${health.details ? ` · este app usa ${health.details.appMB} MB` : ''}`;
+      $('ramAdvice').textContent = { ok: 'Memória confortável para o evento.', high: 'Pouca folga. Feche navegadores, editores e outros programas que não vai usar no evento.', critical: 'Risco de travar o som. Feche programas antes de começar.' }[memory.level];
+    }
+    const processes = $('topProcesses'); processes.replaceChildren();
+    if (health.details) for (const item of health.details.processes) listItem(processes, item.count > 1 ? `${item.name} ×${item.count}` : item.name, `${item.mb.toLocaleString('pt-BR')} MB`);
+    else listItem(processes, 'Lendo processos...', '');
+    if (health.details) {
+      const { soundEvents, soundEventsChecked, startup } = health.details;
+      $('soundScheme').textContent = soundEvents === 0 ? 'Sons do sistema desligados (esquema "Sem sons").' : `${soundEvents} de ${soundEventsChecked} eventos do Windows ainda tocam som (avisos, erros, USB). Para o evento: Configurações › Sistema › Som › Mais configurações de som › aba Sons › Esquema "Sem sons".`;
+      $('startupList').textContent = startup.length ? `Iniciam com o Windows: ${startup.join(', ')}.` : 'Nenhum programa de inicialização encontrado.';
+    }
+    $('audioDevice').textContent = health.audio ? (health.audio.deviceName || 'Saída padrão sem nome') : (health.audioError || 'Lendo saída...');
+    const sessions = $('audioSessions'); sessions.replaceChildren();
+    if (health.audio) {
+      const live = item => item.active && item.peak > 0.01;
+      const ordered = [...health.audio.sessions].sort((a, b) => Number(live(b)) - Number(live(a)));
+      for (const item of ordered) listItem(sessions, item.name, [live(item) ? 'tocando' : item.active ? 'aberto' : 'inativo', item.muted ? 'mudo' : '', item.browser ? 'navegador' : ''].filter(Boolean).join(' · '), live(item) && !item.muted ? 'is-live' : item.muted ? 'is-muted' : '');
+      if (!ordered.length) listItem(sessions, 'Nenhum aplicativo com som aberto.', '');
+    }
+    $('healthUpdated').textContent = health.error ? health.error : health.at ? `Atualizado às ${new Date(health.at).toLocaleTimeString('pt-BR')} · a cada 3 s com esta aba aberta.` : '';
+  }
+  async function refreshHealth(full = false, force = false) {
+    if (!api || healthBusy) return;
+    healthBusy = true;
+    try {
+      const result = await api.getHealth(full ? { details: true, force } : undefined);
+      health.memory = result.memory;
+      if (result.details) health.details = result.details;
+      health.error = '';
+      if (full) {
+        try { health.audio = await api.getAudio(); health.audioError = ''; }
+        catch (error) { health.audio = null; health.audioError = error.message; }
+      }
+      health.at = Date.now();
+    } catch (error) { health.error = error.message; }
+    finally { healthBusy = false; }
+    renderHealth();
+  }
+  elements.ramChip.addEventListener('click', () => { $('tabHealth').click(); $('tabHealth').focus(); });
+  $('tabHealth').addEventListener('click', () => { requestAnimationFrame(() => refreshHealth(true)); });
+  $('healthRefresh').addEventListener('click', () => refreshHealth(true, true));
+  elements.browserGuardToggle.addEventListener('click', async () => {
+    try { update(await api.setBrowserGuard(elements.browserGuardToggle.getAttribute('aria-checked') !== 'true')); refreshHealth(true); }
+    catch (error) { notify(error.message); }
+  });
+  setInterval(() => { if (api && !document.hidden) refreshHealth(healthOpen()); }, 3000);
+
+
+  // Motor de loop: decodifica a música inteira uma vez e toca pelo Web Audio, então o loop volta na amostra exata.
+  // Expõe a mesma interface do <audio> (play, pause, currentTime, duration, volume, eventos) para o resto do player.
+  class LoopEngine extends EventTarget {
+    constructor() {
+      super();
+      this.context = null; this.buffer = null; this.trackId = ''; this.source = null; this.loading = null;
+      this.anchor = { time: 0, pos: 0 }; this.isPaused = true; this.level = 1; this.sinkId = '';
+      this.loop = { start: 0, end: 0, enabled: false }; this.region = null; this.timer = 0;
+    }
+    emit(name) { this.dispatchEvent(new Event(name)); }
+    ensureContext() {
+      if (this.context) return this.context;
+      this.context = new AudioContext({ latencyHint: 'playback' });
+      this.gain = new GainNode(this.context, { gain: this.level });
+      this.gain.connect(this.context.destination);
+      const analyser = new AnalyserNode(this.context, { fftSize: 4096, smoothingTimeConstant: 0.72, minDecibels: -90, maxDecibels: -18 });
+      this.meter = { context: this.context, analyser, data: new Uint8Array(analyser.frequencyBinCount) };
+      if (this.sinkId && this.context.setSinkId) this.context.setSinkId(this.sinkId).catch(() => {});
+      return this.context;
+    }
+    async setSinkId(id) { this.sinkId = id; if (this.context?.setSinkId) await this.context.setSinkId(id); }
+    get paused() { return this.isPaused; }
+    get duration() { return this.buffer ? this.buffer.duration : NaN; }
+    get volume() { return this.level; }
+    set volume(value) { this.level = value; if (this.gain) this.gain.gain.setTargetAtTime(value, this.context.currentTime, 0.01); }
+    get currentTime() { return this.position(); }
+    set currentTime(value) { this.seek(value); }
+    load(url, id) {
+      if (this.trackId === id && (this.buffer || this.loading)) return this.loading || Promise.resolve();
+      this.unload();
+      this.trackId = id;
+      const loading = (async () => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('arquivo indisponível');
+        const data = await response.arrayBuffer();
+        const buffer = await this.ensureContext().decodeAudioData(data);
+        if (this.trackId !== id) return;
+        this.buffer = buffer; this.region = null; this.anchor = { time: 0, pos: 0 };
+        this.applyCrossfade();
+        this.emit('loadedmetadata');
+      })();
+      this.loading = loading;
+      loading.catch(() => { if (this.trackId === id) this.trackId = ''; }).finally(() => { if (this.loading === loading) this.loading = null; });
+      return loading;
+    }
+    unload() {
+      const wasPlaying = !this.isPaused;
+      this.stopSource(); this.stopTimer();
+      this.isPaused = true; this.buffer = null; this.region = null; this.trackId = ''; this.loading = null;
+      this.anchor = { time: 0, pos: 0 };
+      if (wasPlaying) this.emit('pause');
+    }
+    position() {
+      if (!this.buffer) return 0;
+      if (this.isPaused || !this.source) return this.anchor.pos;
+      let pos = this.anchor.pos + (this.context.currentTime - this.anchor.time);
+      const { start, end } = this.loop;
+      if (this.source.loop && this.anchor.pos < end && pos >= end) pos = start + (pos - start) % (end - start);
+      return Math.min(pos, this.buffer.duration);
+    }
+    startSource() {
+      const source = new AudioBufferSourceNode(this.context, { buffer: this.buffer });
+      const { start, end, enabled } = this.loop;
+      const offset = Math.min(this.anchor.pos, this.buffer.duration);
+      source.loopStart = start; source.loopEnd = end;
+      source.loop = enabled && end > start && offset < end;
+      source.connect(this.gain); source.connect(this.meter.analyser);
+      source.onended = () => {
+        if (this.source !== source) return;
+        this.source = null; this.isPaused = true; this.anchor = { time: 0, pos: this.buffer.duration };
+        this.stopTimer(); this.emit('pause'); this.emit('ended');
+      };
+      source.start(0, offset);
+      this.anchor = { time: this.context.currentTime, pos: offset };
+      this.source = source;
+    }
+    stopSource() {
+      if (!this.source) return;
+      const source = this.source;
+      this.source = null; source.onended = null;
+      try { source.stop(); } catch {}
+      source.disconnect();
+    }
+    async play() {
+      if (this.loading) await this.loading;
+      if (!this.buffer) throw new DOMException('Nenhuma música carregada.', 'NotSupportedError');
+      await this.ensureContext().resume();
+      if (!this.isPaused) return;
+      if (this.anchor.pos >= this.buffer.duration - 0.005) this.anchor = { time: 0, pos: 0 };
+      this.isPaused = false;
+      this.startSource();
+      this.timer = setInterval(() => this.emit('timeupdate'), 100);
+      this.emit('play'); this.emit('playing');
+    }
+    pause() {
+      if (this.isPaused) return;
+      this.anchor = { time: 0, pos: this.position() };
+      this.isPaused = true;
+      this.stopSource(); this.stopTimer();
+      this.emit('pause');
+    }
+    stopTimer() { clearInterval(this.timer); this.timer = 0; }
+    seek(value) {
+      if (!this.buffer) return;
+      const pos = Math.max(0, Math.min(value, this.buffer.duration));
+      if (this.isPaused) this.anchor = { time: 0, pos };
+      else { this.stopSource(); this.anchor = { time: 0, pos }; this.startSource(); }
+      this.emit('timeupdate');
+    }
+    setLoop(loop) {
+      const pos = this.position();
+      const moved = loop.start !== this.loop.start || loop.end !== this.loop.end;
+      this.loop = { ...loop };
+      if (moved) this.applyCrossfade();
+      if (!this.source) return;
+      const reenter = loop.enabled && pos >= loop.end;
+      if (moved || reenter) {
+        // New points need a new source (it holds its own copy of the buffer); re-entering a passed loop jumps to its start.
+        this.stopSource(); this.anchor = { time: 0, pos: reenter ? loop.start : pos }; this.startSource();
+      } else {
+        this.anchor = { time: this.context.currentTime, pos };
+        this.source.loop = loop.enabled && loop.end > loop.start;
+      }
+    }
+    // 4 ms crossfade at the loop start, blended with what follows the loop end, so the wrap never clicks.
+    applyCrossfade() {
+      const buffer = this.buffer;
+      if (!buffer) return;
+      if (this.region) { this.region.data.forEach((samples, channel) => buffer.getChannelData(channel).set(samples, this.region.index)); this.region = null; }
+      const { start, end } = this.loop, rate = buffer.sampleRate;
+      const size = Math.round(rate * 0.004), from = Math.round(start * rate), to = Math.round(end * rate);
+      if (!(end > start) || to - from < size * 4 || to + size > buffer.length) return;
+      this.region = { index: from, data: [] };
+      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+        const samples = buffer.getChannelData(channel);
+        this.region.data.push(samples.slice(from, from + size));
+        for (let i = 0; i < size; i++) {
+          const angle = (i + 0.5) / size * Math.PI / 2;
+          samples[from + i] = samples[from + i] * Math.sin(angle) + samples[to + i] * Math.cos(angle);
+        }
+      }
+    }
+  }
+
+  // Player: toca as músicas da playlist por laquila-media:// sem carregar o arquivo inteiro na memória.
+  // Músicas com loop marcado vão para o LoopEngine; as demais continuam no <audio>.
+  const bpm = window.BassBoostBpm;
+  const loopEngine = new LoopEngine();
+  const player = { audio: new Audio(), tracks: [], index: -1, scrubbing: false, clearTimer: 0, loopOn: true, taps: [], loopTrackId: '' };
+  player.media = player.audio;
+  let loopInfoOverride = ''; // temporary message in the loop row (analysis, tap...)
+  player.audio.preload = 'metadata';
+  player.audio.crossOrigin = 'anonymous'; // Required for the spectrum analyser (see laquila-media CORS headers).
+  const trackURL = track => 'laquila-media://track/' + encodeURIComponent(track.id);
+  const clock = seconds => Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
+  const currentTrack = () => player.tracks[player.index] || null;
+  const playable = () => player.tracks.some(track => !track.missing);
+  function renderPlayer() {
+    const track = currentTrack();
+    const playing = Boolean(track) && !player.media.paused;
+    $('playerCount').textContent = `${player.tracks.length} ${player.tracks.length === 1 ? 'música' : 'músicas'}`;
+    $('nowTitle').textContent = track ? track.name : 'Nenhuma música tocando';
+    // SVG elements have no .hidden property, so the attribute is toggled directly.
+    $('playIcon').toggleAttribute('hidden', playing); $('pauseIcon').toggleAttribute('hidden', !playing);
+    $('playButton').setAttribute('aria-label', playing ? 'Pausar' : 'Tocar');
+    $('playButton').disabled = !playable();
+    $('prevButton').disabled = !track; $('nextButton').disabled = !track || player.index >= player.tracks.length - 1;
+    $('clearMusicButton').disabled = !player.tracks.length;
+    $('seekBar').disabled = !track || !Number.isFinite(player.media.duration);
+    const list = $('trackList');
+    if (list.children.length !== player.tracks.length || [...list.children].some((item, i) => item.dataset.id !== player.tracks[i].id || item.dataset.missing !== String(player.tracks[i].missing))) {
+      list.replaceChildren();
+      player.tracks.forEach((item, i) => {
+        const row = document.createElement('li'); row.dataset.id = item.id; row.dataset.missing = String(item.missing);
+        const main = document.createElement('button'); main.type = 'button'; main.className = 'track-main'; main.dataset.play = String(i);
+        const number = document.createElement('span'); number.className = 'track-number'; number.textContent = String(i + 1).padStart(2, '0');
+        const name = document.createElement('span'); name.className = 'track-name'; name.textContent = item.missing ? `${item.name} · arquivo não encontrado` : item.name;
+        const ext = document.createElement('span'); ext.className = 'track-ext'; ext.textContent = item.ext.toUpperCase();
+        main.append(number, name, ext);
+        const cueButton = document.createElement('button'); cueButton.type = 'button'; cueButton.className = 'cue-button'; cueButton.dataset.cue = String(i); cueButton.title = 'Pré-ouvir só no fone'; cueButton.setAttribute('aria-label', `Pré-ouvir ${item.name} no fone`); cueButton.disabled = item.missing;
+        cueButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H5v-1a7 7 0 0 1 14 0v1h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z" /></svg>';
+        const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'remove-band'; remove.dataset.removeTrack = item.id; remove.textContent = '×'; remove.setAttribute('aria-label', `Remover ${item.name}`);
+        row.append(main, cueButton, remove); list.append(row);
+      });
+    }
+    if (typeof renderCue === 'function') renderCue();
+    renderLoop();
+    [...list.children].forEach((row, i) => { row.classList.toggle('is-current', i === player.index); if (i === player.index) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current'); });
+  }
+  function renderProgress() {
+    const { duration, currentTime } = player.media;
+    $('timeCurrent').textContent = clock(currentTime);
+    $('timeTotal').textContent = clock(duration);
+    if (!player.scrubbing) $('seekBar').value = Number.isFinite(duration) && duration > 0 ? String(Math.round(currentTime / duration * 1000)) : '0';
+    $('seekBar').disabled = !currentTrack() || !Number.isFinite(duration);
+  }
+  function setTracks(tracks) {
+    const id = currentTrack()?.id;
+    const cueId = player.tracks[cue.index]?.id;
+    player.tracks = tracks;
+    player.index = id ? tracks.findIndex(track => track.id === id) : -1;
+    cue.index = cueId ? tracks.findIndex(track => track.id === cueId) : -1;
+    if (cueId && cue.index < 0) cue.audio.pause();
+    if (id && player.index < 0) { stopElement(); loopEngine.unload(); player.media = player.audio; renderProgress(); }
+    renderPlayer();
+  }
+  async function playIndex(index) {
+    const track = player.tracks[index];
+    if (!track) return;
+    if (track.missing) { notify(`O arquivo "${track.name}" não foi encontrado. Remova-o da lista ou restaure o arquivo.`); return; }
+    player.index = index;
+    player.loopOn = true;
+    try {
+      if (track.loop) {
+        stopElement();
+        player.media = loopEngine;
+        renderPlayer(); setLoopInfo('Preparando o loop...');
+        await loopEngine.load(trackURL(track), track.id);
+        if (currentTrack()?.id !== track.id) return; // another track was chosen while decoding
+        loopEngine.setLoop(loopPoints(track));
+        loopEngine.currentTime = 0;
+        await loopEngine.play();
+      } else {
+        loopEngine.unload();
+        player.media = player.audio;
+        player.audio.src = trackURL(track);
+        renderPlayer();
+        await player.audio.play();
+      }
+    } catch (error) { if (error.name !== 'AbortError') notify(`Não foi possível tocar "${track.name}".`); }
+    renderPlayer();
+  }
+  function stopElement() { player.audio.pause(); player.audio.removeAttribute('src'); player.audio.load(); }
+  function nextPlayable(from) { for (let i = from + 1; i < player.tracks.length; i++) if (!player.tracks[i].missing) return i; return -1; }
+  async function togglePlay() {
+    if (!currentTrack()) { const first = nextPlayable(-1); if (first >= 0) await playIndex(first); return; }
+    if (player.media.paused) { try { await player.media.play(); } catch (error) { if (error.name !== 'AbortError') notify('Não foi possível continuar a música.'); } }
+    else player.media.pause();
+  }
+  function previous() {
+    if (!currentTrack()) return;
+    if (player.media.currentTime > 3 || player.index === 0) { player.media.currentTime = 0; return; }
+    let i = player.index - 1; while (i > 0 && player.tracks[i].missing) i--;
+    playIndex(i);
+  }
+  function next() { const i = nextPlayable(player.index); if (i >= 0) playIndex(i); }
+  // Both engines report the same events; only the active one drives the player.
+  const onMedia = (name, handler) => { for (const media of [player.audio, loopEngine]) media.addEventListener(name, event => { if (event.target === player.media) handler(event); }); };
+  for (const name of ['play', 'pause']) onMedia(name, renderPlayer);
+  onMedia('timeupdate', renderProgress);
+  onMedia('loadedmetadata', () => { renderProgress(); renderPlayer(); });
+  onMedia('ended', () => {
+    const i = $('autoNextToggle').getAttribute('aria-checked') === 'true' ? nextPlayable(player.index) : -1;
+    if (i >= 0) playIndex(i); else { renderPlayer(); renderProgress(); }
+  });
+  onMedia('error', () => { const track = currentTrack(); if (track && player.audio.getAttribute('src')) notify(`Não foi possível tocar "${track.name}". Confira se o arquivo abre em outro programa.`); renderPlayer(); });
+  // Espectro: o analisador ouve uma cópia (captureStream), então a saída escolhida para o palco não muda.
+  const spectrum = { context: null, analyser: null, source: null, trackId: '', data: null, levels: [], peaks: [], frame: 0, failed: false, active: null };
+  const SPECTRUM_LOW = 30, SPECTRUM_HIGH = 16000;
+  function connectSpectrum() {
+    if (spectrum.failed) return;
+    try {
+      if (!spectrum.context) {
+        spectrum.stream = player.audio.captureStream();
+        spectrum.context = new AudioContext();
+        spectrum.analyser = new AnalyserNode(spectrum.context, { fftSize: 4096, smoothingTimeConstant: 0.72, minDecibels: -90, maxDecibels: -18 });
+        spectrum.data = new Uint8Array(spectrum.analyser.frequencyBinCount);
+      }
+      // A new src replaces the captured track, so the source node follows the current one.
+      const track = spectrum.stream.getAudioTracks()[0];
+      if (track && track.id !== spectrum.trackId) {
+        spectrum.source?.disconnect();
+        spectrum.source = spectrum.context.createMediaStreamSource(new MediaStream([track]));
+        spectrum.source.connect(spectrum.analyser);
+        spectrum.trackId = track.id;
+      }
+      spectrum.context.resume().catch(() => {});
+      spectrum.active = spectrum;
+    } catch { spectrum.failed = true; $('spectrumCanvas').parentElement.hidden = true; }
+  }
+  function drawSpectrum() {
+    spectrum.frame = 0;
+    const canvas = $('spectrumCanvas');
+    const box = canvas.getBoundingClientRect();
+    if (!box.width || document.hidden) return; // Hidden tab or window: no drawing, no CPU.
+    const dpr = window.devicePixelRatio || 1, width = box.width, height = box.height;
+    if (canvas.width !== Math.round(width * dpr)) { canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr); }
+    const context = canvas.getContext('2d');
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    context.clearRect(0, 0, width, height);
+    const count = Math.max(24, Math.min(96, Math.floor(width / 7)));
+    const meter = spectrum.active;
+    const playing = !player.media.paused && meter;
+    if (playing) meter.analyser.getByteFrequencyData(meter.data);
+    const binHz = meter ? meter.context.sampleRate / meter.analyser.fftSize : 1;
+    const high = Math.min(SPECTRUM_HIGH, meter ? meter.context.sampleRate / 2 : SPECTRUM_HIGH);
+    const gap = 2, barWidth = (width - gap * (count - 1)) / count;
+    let active = false;
+    for (let i = 0; i < count; i++) {
+      // Logarithmic bands, like the ear and the response curve.
+      const from = SPECTRUM_LOW * Math.pow(high / SPECTRUM_LOW, i / count), to = SPECTRUM_LOW * Math.pow(high / SPECTRUM_LOW, (i + 1) / count);
+      let value = 0;
+      if (playing) for (let bin = Math.floor(from / binHz); bin <= Math.min(meter.data.length - 1, Math.ceil(to / binHz)); bin++) value = Math.max(value, meter.data[bin]);
+      const level = Math.max(value / 255, (spectrum.levels[i] || 0) * 0.86);
+      spectrum.levels[i] = level;
+      spectrum.peaks[i] = Math.max(level, (spectrum.peaks[i] || 0) - 0.012);
+      if (level > 0.004 || spectrum.peaks[i] > 0.004) active = true;
+      const x = i * (barWidth + gap), barHeight = Math.max(1, level * (height - 3));
+      const gradient = context.createLinearGradient(0, height, 0, height - barHeight);
+      gradient.addColorStop(0, '#764b27'); gradient.addColorStop(1, level > 0.85 ? '#fa754c' : '#f5a34e');
+      context.fillStyle = gradient;
+      context.fillRect(x, height - barHeight, barWidth, barHeight);
+      if (spectrum.peaks[i] > 0.03) { context.fillStyle = '#ffbc75'; context.fillRect(x, height - 2 - spectrum.peaks[i] * (height - 3), barWidth, 1.5); }
+    }
+    if (playing || active) spectrum.frame = requestAnimationFrame(drawSpectrum);
+  }
+  const startSpectrum = () => { if (!spectrum.frame) spectrum.frame = requestAnimationFrame(drawSpectrum); };
+  onMedia('playing', () => { if (player.media === loopEngine) spectrum.active = loopEngine.meter; else connectSpectrum(); startSpectrum(); });
+  onMedia('pause', startSpectrum); // Lets the bars fall to zero, then stops.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !player.media.paused) startSpectrum(); });
+  $('tabPlayer').addEventListener('click', () => requestAnimationFrame(startSpectrum));
+  $('playButton').addEventListener('click', togglePlay);
+  $('prevButton').addEventListener('click', previous);
+  $('nextButton').addEventListener('click', next);
+  $('seekBar').addEventListener('input', () => {
+    player.scrubbing = true;
+    if (Number.isFinite(player.media.duration)) { player.media.currentTime = $('seekBar').valueAsNumber / 1000 * player.media.duration; $('timeCurrent').textContent = clock(player.media.currentTime); }
+  });
+  $('seekBar').addEventListener('change', () => { player.scrubbing = false; });
+  $('playerVolume').addEventListener('input', () => { player.audio.volume = loopEngine.volume = $('playerVolume').valueAsNumber / 100; $('playerVolumeValue').textContent = $('playerVolume').value + '%'; });
+  $('autoNextToggle').addEventListener('click', () => $('autoNextToggle').setAttribute('aria-checked', String($('autoNextToggle').getAttribute('aria-checked') !== 'true')));
+  $('trackList').addEventListener('click', async event => {
+    const play = event.target.closest('[data-play]');
+    if (play) { playIndex(Number(play.dataset.play)); return; }
+    const cueButton = event.target.closest('[data-cue]');
+    if (cueButton) { cueTrack(Number(cueButton.dataset.cue)); return; }
+    const remove = event.target.closest('[data-remove-track]');
+    if (!remove) return;
+    try { setTracks((await api.removeMusic(remove.dataset.removeTrack)).tracks); } catch (error) { notify(error.message); }
+  });
+  $('addMusicButton').addEventListener('click', async () => {
+    try {
+      const result = await api.addMusic();
+      setTracks(result.tracks);
+      if (result.skipped) notify(`${result.skipped} arquivo(s) ignorado(s): formato não suportado ou arquivo ilegível.`, 'info');
+    } catch (error) { notify(error.message); }
+  });
+  $('clearMusicButton').addEventListener('click', async () => {
+    const button = $('clearMusicButton');
+    if (!player.clearTimer) { button.textContent = 'Confirmar: limpar tudo?'; player.clearTimer = setTimeout(() => { player.clearTimer = 0; button.textContent = 'Limpar lista'; }, 3000); return; }
+    clearTimeout(player.clearTimer); player.clearTimer = 0; button.textContent = 'Limpar lista';
+    try { player.media.pause(); setTracks((await api.clearMusic()).tracks); } catch (error) { notify(error.message); }
+  });
+
+  // Duas saídas: o player toca no Palco (P2) e a pré-escuta toca só no Fone, com um segundo elemento de áudio.
+  const cue = { audio: new Audio(), index: -1 };
+  cue.audio.preload = 'metadata';
+  const OUTPUT_KEYS = { stageOutput: 'bassboost.out.stage', cueOutput: 'bassboost.out.cue' };
+  const outputTargets = { stageOutput: [player.audio, loopEngine], cueOutput: [cue.audio] };
+  const storedOutput = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
+  async function applySink(selectId) {
+    const select = $(selectId), targets = outputTargets[selectId].filter(target => target.setSinkId);
+    try { for (const target of targets) await target.setSinkId(select.value); }
+    catch (error) {
+      notify(`Não foi possível usar a saída "${select.selectedOptions[0]?.textContent || ''}": ${error.message}`);
+      select.value = ''; for (const target of targets) await target.setSinkId('').catch(() => {});
+    }
+  }
+  async function loadOutputs() {
+    let devices = [];
+    try { devices = (await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'audiooutput' && device.deviceId !== 'default' && device.deviceId !== 'communications'); }
+    catch { return; }
+    for (const selectId of Object.keys(OUTPUT_KEYS)) {
+      const select = $(selectId), wanted = storedOutput(OUTPUT_KEYS[selectId]) || { id: select.value, label: '' };
+      select.replaceChildren(new Option('Padrão do Windows', ''));
+      for (const device of devices) select.append(new Option(device.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '') || 'Saída de áudio', device.deviceId));
+      // The id is stable per session; fall back to the name when Chromium renumbers it.
+      const match = devices.find(device => device.deviceId === wanted.id) || devices.find(device => wanted.label && device.label === wanted.label);
+      select.value = match ? match.deviceId : '';
+      await applySink(selectId);
+    }
+  }
+  for (const selectId of Object.keys(OUTPUT_KEYS)) $(selectId).addEventListener('change', async () => {
+    const select = $(selectId);
+    await applySink(selectId);
+    const device = select.value ? { id: select.value, label: select.selectedOptions[0].textContent } : null;
+    try { localStorage.setItem(OUTPUT_KEYS[selectId], JSON.stringify(device)); } catch {}
+  });
+  navigator.mediaDevices?.addEventListener?.('devicechange', loadOutputs);
+  function renderCue() {
+    const track = player.tracks[cue.index];
+    const playing = Boolean(track) && !cue.audio.paused && !cue.audio.ended;
+    $('cueBar').hidden = !playing;
+    if (playing) $('cueLabel').textContent = `Pré-ouvindo no fone: ${track.name}`;
+    for (const button of $('trackList').querySelectorAll('.cue-button')) button.classList.toggle('is-active', playing && Number(button.dataset.cue) === cue.index);
+  }
+  function stopCue() { cue.audio.pause(); cue.index = -1; renderCue(); }
+  async function cueTrack(index) {
+    const track = player.tracks[index];
+    if (!track || track.missing) return;
+    if (cue.index === index && !cue.audio.paused) { stopCue(); return; }
+    if (!$('cueOutput').value) { notify('Escolha a saída do fone (pré-escuta) para ouvir sem ir ao palco.'); return; }
+    if ($('cueOutput').value === $('stageOutput').value) notify('Fone e palco estão na mesma saída: a pré-escuta vai tocar no palco.', 'info');
+    cue.index = index;
+    cue.audio.src = trackURL(track);
+    renderCue();
+    try { await cue.audio.play(); }
+    catch (error) { if (error.name !== 'AbortError') notify(`Não foi possível pré-ouvir "${track.name}".`); }
+    renderCue();
+  }
+  for (const name of ['play', 'pause', 'ended']) cue.audio.addEventListener(name, renderCue);
+  $('cueStop').addEventListener('click', stopCue);
+
+  // Editor do loop da música atual: BPM (detectado, tap ou digitado), início e tamanho em tempos.
+  const loopPoints = track => ({ start: track.loop.start, end: bpm.loopEnd(track.loop), enabled: player.loopOn });
+  const seconds3 = value => value.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  function setLoopInfo(text) { loopInfoOverride = text; renderLoop(); }
+  function loopDraft() {
+    const value = input => (input.value === '' || !input.checkValidity() ? null : input.valueAsNumber);
+    return { bpm: value($('loopBpm')), start: value($('loopStart')), beats: Number($('loopBeats').value) };
+  }
+  function renderLoop() {
+    const track = currentTrack();
+    const usable = Boolean(track) && !track.missing;
+    for (const id of ['loopBpm', 'loopDetect', 'loopTap', 'loopStart', 'loopMark', 'loopBeats']) $(id).disabled = !usable;
+    if (track?.id !== player.loopTrackId) {
+      // Another track: show its saved loop (or empty fields).
+      player.loopTrackId = track?.id || '';
+      $('loopBpm').value = track?.loop ? String(track.loop.bpm) : '';
+      $('loopStart').value = track?.loop ? String(track.loop.start) : '';
+      $('loopBeats').value = String(track?.loop?.beats || 16);
+      player.grid = track?.loop?.grid ?? null;
+      loopInfoOverride = '';
+    }
+    $('loopSnap').disabled = !usable || player.grid === null || !(loopDraft().bpm > 0) || loopDraft().start === null;
+    const active = Boolean(track?.loop) && player.media === loopEngine && loopEngine.trackId === track.id;
+    $('loopButton').disabled = !active;
+    $('loopButton').setAttribute('aria-pressed', String(active && player.loopOn));
+    $('loopRemove').hidden = !track?.loop;
+    const duration = player.media.duration, info = $('loopInfo'), region = $('loopRegion');
+    let text = loopInfoOverride, warning = false;
+    if (!text && track?.loop) {
+      const end = bpm.loopEnd(track.loop);
+      warning = Number.isFinite(duration) && end > duration;
+      text = warning ? `O fim do loop (${seconds3(end)} s) passa do fim da música.` : `${seconds3(track.loop.start)} → ${seconds3(end)} s · ${seconds3(end - track.loop.start)} s`;
+    } else if (!text && usable) text = 'Informe o BPM e o início para criar o loop.';
+    info.textContent = text;
+    info.classList.toggle('is-warning', warning);
+    region.hidden = !(track?.loop && Number.isFinite(duration) && duration > 0);
+    if (!region.hidden) {
+      const start = track.loop.start / duration, end = Math.min(1, bpm.loopEnd(track.loop) / duration);
+      region.style.left = `${start * 100}%`;
+      region.style.width = `${Math.max(0.4, (end - start) * 100)}%`;
+    }
+  }
+  // Moves the playing track between engines without stopping it (decode first, then swap).
+  async function useLoopEngine(track) {
+    if (loopEngine.trackId === track.id && player.media === loopEngine) { loopEngine.setLoop(loopPoints(track)); return; }
+    setLoopInfo('Preparando o loop...');
+    await loopEngine.load(trackURL(track), track.id);
+    if (currentTrack()?.id !== track.id) return;
+    // Read the position only now: the <audio> kept playing during the decode.
+    const position = player.media.currentTime, wasPlaying = !player.media.paused;
+    loopEngine.setLoop(loopPoints(track));
+    loopEngine.currentTime = Number.isFinite(position) ? position : 0;
+    stopElement();
+    player.media = loopEngine;
+    if (wasPlaying) await loopEngine.play();
+    loopInfoOverride = '';
+    renderPlayer(); renderProgress();
+  }
+  let saveTimer = 0;
+  function scheduleLoopSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveLoop, 250);
+    renderLoop();
+  }
+  async function saveLoop() {
+    const track = currentTrack();
+    if (!track) return;
+    const draft = loopDraft();
+    if (draft.bpm === null || draft.start === null) return;
+    const loop = bpm.cleanLoop({ bpm: draft.bpm, start: draft.start, beats: draft.beats, enabled: true, grid: player.grid });
+    if (!loop) { notify('Loop inválido: BPM entre 40 e 250 e início a partir de 0 s.'); return; }
+    try {
+      const result = await api.setTrackLoop(track.id, loop);
+      setTracks(result.tracks);
+      const saved = currentTrack();
+      if (saved?.id === track.id && saved.loop) await useLoopEngine(saved);
+    } catch (error) { notify(error.message); }
+    renderLoop();
+  }
+  async function decodeTrack(track) {
+    if (loopEngine.trackId === track.id && loopEngine.buffer) return loopEngine.buffer;
+    const response = await fetch(trackURL(track));
+    if (!response.ok) throw new Error('arquivo indisponível');
+    return loopEngine.ensureContext().decodeAudioData(await response.arrayBuffer());
+  }
+  $('loopDetect').addEventListener('click', async () => {
+    const track = currentTrack();
+    if (!track) return;
+    setLoopInfo('Analisando o BPM...');
+    try {
+      await new Promise(resolve => setTimeout(resolve, 30)); // let the message paint before the analysis
+      const buffer = await decodeTrack(track);
+      const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i));
+      const result = bpm.detect(channels, buffer.sampleRate);
+      if (currentTrack()?.id !== track.id) return;
+      if (!result) { setLoopInfo('Não foi possível medir o BPM: use Tap ou digite o valor.'); return; }
+      $('loopBpm').value = String(result.bpm);
+      player.grid = result.offset;
+      loopInfoOverride = `BPM ${result.bpm.toLocaleString('pt-BR')} detectado · confiança ${result.confidence > 0.5 ? 'alta' : result.confidence > 0.25 ? 'média' : 'baixa'}`;
+      scheduleLoopSave();
+    } catch (error) { setLoopInfo(`Não foi possível analisar: ${error.message}`); }
+  });
+  $('loopTap').addEventListener('click', () => {
+    const result = bpm.tapTempo(player.taps, performance.now());
+    player.taps = result.taps;
+    if (result.bpm) { $('loopBpm').value = String(result.bpm); player.grid = null; loopInfoOverride = `Tap: ${result.bpm.toLocaleString('pt-BR')} BPM`; scheduleLoopSave(); }
+    else setLoopInfo('Continue tocando no ritmo...');
+  });
+  $('loopMark').addEventListener('click', () => {
+    $('loopStart').value = String(Number(player.media.currentTime.toFixed(3)));
+    loopInfoOverride = '';
+    scheduleLoopSave();
+  });
+  $('loopSnap').addEventListener('click', () => {
+    const draft = loopDraft();
+    if (draft.bpm === null || draft.start === null || player.grid === null) return;
+    $('loopStart').value = String(Number(bpm.snapToGrid(draft.start, draft.bpm, player.grid).toFixed(4)));
+    loopInfoOverride = '';
+    scheduleLoopSave();
+  });
+  for (const id of ['loopBpm', 'loopStart']) $(id).addEventListener('change', () => { if (id === 'loopBpm') player.grid = null; loopInfoOverride = ''; scheduleLoopSave(); });
+  $('loopBeats').addEventListener('change', () => { loopInfoOverride = ''; scheduleLoopSave(); });
+  function toggleLoop() {
+    const track = currentTrack();
+    if (!track?.loop || player.media !== loopEngine) return;
+    player.loopOn = !player.loopOn;
+    loopEngine.setLoop(loopPoints(track));
+    renderLoop();
+  }
+  $('loopButton').addEventListener('click', toggleLoop);
+  $('loopRemove').addEventListener('click', async () => {
+    const track = currentTrack();
+    if (!track) return;
+    try {
+      setTracks((await api.setTrackLoop(track.id, null)).tracks);
+      player.loopOn = false;
+      if (loopEngine.trackId === track.id) loopEngine.setLoop({ start: 0, end: 0, enabled: false });
+      player.loopTrackId = '';
+    } catch (error) { notify(error.message); }
+    renderLoop();
+  });
+  async function loadPlaylist() {
+    try { const result = await api.listMusic(); setTracks(result.tracks); if (result.error) notify(result.error); }
+    catch (error) { notify(error.message); }
+  }
   initializePro();
   new ResizeObserver(scheduleDraw).observe(elements.responsePlot);
   window.addEventListener('resize', scheduleDraw);
@@ -539,12 +1217,15 @@
   if (!api) {
     elements.appShell.setAttribute('aria-busy', 'false');
     elements.statusIndicator.dataset.state = 'error';
-    elements.statusText.textContent = 'Abra pelo aplicativo BassBoost';
+    elements.statusText.textContent = 'Abra pelo aplicativo Laquila Eventos';
     notify('Use iniciar.bat ou BassBoost.exe para acessar o áudio do Windows.', 'error', true);
   } else {
     // Subscribe first so initialization cannot miss a status transition.
     const unsubscribe = api.onStatus(update);
     refresh();
+    refreshHealth();
+    loadPlaylist();
+    loadOutputs();
     window.addEventListener('beforeunload', unsubscribe, { once: true });
   }
 })();

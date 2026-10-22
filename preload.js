@@ -6,9 +6,23 @@ async function invoke(channel, ...args) {
   if (!result.ok) throw new Error(result.error || 'Não foi possível concluir a alteração.');
   return result.status;
 }
+async function invokeData(channel, ...args) {
+  const result = await ipcRenderer.invoke(channel, ...args);
+  if (!result.ok) throw new Error(result.error || 'Não foi possível concluir a consulta.');
+  return result.data;
+}
 contextBridge.exposeInMainWorld('bassboost', Object.freeze({
   setBass: value => invoke('bassboost:setBass', value),
   setVolume: value => invoke('bassboost:setVolume', value),
+  listMusic: () => invokeData('bassboost:listMusic'),
+  addMusic: () => invokeData('bassboost:addMusic'),
+  removeMusic: id => invokeData('bassboost:removeMusic', id),
+  clearMusic: () => invokeData('bassboost:clearMusic'),
+  setTrackLoop: (id, loop) => invokeData('bassboost:setTrackLoop', id, loop),
+  setBrowserGuard: value => invoke('bassboost:setBrowserGuard', value),
+  getAudio: () => invokeData('bassboost:getAudio'),
+  getHealth: options => invokeData('bassboost:getHealth', options),
+  fade: request => invoke('bassboost:fade', request),
   setBypass: value => invoke('bassboost:setBypass', value),
   setProtecao: value => invoke('bassboost:setProtecao', value),
   setPro: patch => invoke('bassboost:setPro', patch),

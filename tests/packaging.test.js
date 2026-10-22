@@ -69,10 +69,10 @@ test('atalho temporário lê campos de volta e só escolhe pacote quando ASAR é
   const invoke = async () => {
     const { stdout } = await runFile(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(project, 'criar-atalho.ps1'), '-ProjectRoot', dir, '-DestinationDirectory', desktop, '-SkipRefresh', '-NoMarker'], { windowsHide: true, encoding: 'utf8', timeout: 20000 });
     const saved = JSON.parse(stdout.trim());
-    assert.equal(saved.linkPath, path.join(desktop, 'BassBoost.lnk'));
+    assert.equal(saved.linkPath, path.join(desktop, 'Laquila Eventos.lnk'));
     assert.equal(saved.workingDirectory, dir);
     assert.equal(saved.iconLocation.replace(/"/g, ''), path.join(dir, 'build/icon.ico') + ',0');
-    assert.match(saved.description, /BassBoost/);
+    assert.match(saved.description, /Laquila Eventos/);
     return saved;
   };
   let link = await invoke();

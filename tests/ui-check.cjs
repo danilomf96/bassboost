@@ -50,13 +50,16 @@ async function noOverflow(page) {
     assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= result.width + 1 && box.y + box.height <= result.height + 1, `${id} fora da janela: ${JSON.stringify(box)}`);
   }
 }
-async function scenario(mode, action) {
+async function scenario(mode, action, prepare) {
   const dir = await fs.mkdtemp(path.join(workRoot, `ui-${mode}-`));
+  await prepare?.(dir);
   const env = { ...process.env, BASSBOOST_QA_DATA: dir, BASSBOOST_QA_MODE: mode };
   delete env.ELECTRON_RUN_AS_NODE;
   running = await electron.launch({ executablePath, args: [path.join(__dirname, 'electron-harness.cjs')], env, timeout: 30000 });
   const app = running;
   const page = await app.firstWindow();
+  // A window hidden behind other apps is occluded and Chromium stops animation frames, which stalls the knob drags.
+  await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.setAlwaysOnTop(true); window.focus(); });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error' && !message.text().includes('Content Security Policy')) errors.push(message.text()); });
@@ -78,14 +81,14 @@ async function scenario(mode, action) {
   await fs.mkdir(artifacts, { recursive: true });
   await scenario('ready', async ({ app, page, dir }) => {
     await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
-    await check('janela 820×560, mínimo 680×480, isolamento e nove métodos públicos validados', async () => {
+    await check('janela 820×560, mínimo 680×480, isolamento e dezoito métodos públicos validados', async () => {
       const config = await app.evaluate(({ BrowserWindow }) => {
         const window = BrowserWindow.getAllWindows()[0];
         const prefs = window.webContents.getLastWebPreferences();
         return { size: window.getSize(), min: window.getMinimumSize(), isolated: prefs.contextIsolation, node: prefs.nodeIntegration, sandbox: prefs.sandbox };
       });
       assert.deepEqual(config, { size: [820, 560], min: [680, 480], isolated: true, node: false, sandbox: true });
-      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['concederPermissao', 'getStatus', 'onStatus', 'setBass', 'setBypass', 'setPitch432', 'setPro', 'setProtecao', 'setVolume']);
+      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['addMusic', 'clearMusic', 'concederPermissao', 'fade', 'getAudio', 'getHealth', 'getStatus', 'listMusic', 'onStatus', 'removeMusic', 'setBass', 'setBrowserGuard', 'setBypass', 'setPitch432', 'setPro', 'setProtecao', 'setTrackLoop', 'setVolume']);
       assert.equal(await page.evaluate(() => typeof require), 'undefined');
       assert.equal(await page.evaluate(() => typeof process), 'undefined');
     });
@@ -278,6 +281,124 @@ async function scenario(mode, action) {
       await waitValue(page, 'volumeKnob', 200);
       await page.locator('#tabMain').click();
     });
+  });
+  // Silent sine-wave WAV fixtures: the player volume is set to 0 before anything plays.
+  const wav = seconds => {
+    const rate = 22050, samples = Math.round(rate * seconds), data = Buffer.alloc(samples * 2);
+    for (let i = 0; i < samples; i++) data.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 8000), i * 2);
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0); header.writeUInt32LE(36 + data.length, 4); header.write('WAVEfmt ', 8); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(rate, 24); header.writeUInt32LE(rate * 2, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34); header.write('data', 36); header.writeUInt32LE(data.length, 40);
+    return Buffer.concat([header, data]);
+  };
+  await scenario('ready', async ({ page }) => {
+    await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
+    await check('fade APRESENTADOR: desce ao som ambiente, vira VOLTAR e retorna', async () => {
+      const volume = () => page.evaluate(() => window.bassboost.getStatus().then(status => Math.round(status.windowsVolume)));
+      const start = await volume();
+      await page.selectOption('#presenterDuration', '1');
+      await page.selectOption('#presenterLevel', '30');
+      await page.click('#presenterButton');
+      await page.waitForFunction(() => document.getElementById('presenterButton').textContent === 'VOLTAR');
+      await waitStatus(page, s => Math.round(s.windowsVolume) === 30 && !s.fading);
+      assert.equal(await page.locator('#fadeOutButton').textContent(), 'FADE OUT', 'o botão lento não muda');
+      await page.click('#presenterButton');
+      await waitStatus(page, s => Math.round(s.windowsVolume) === start && !s.fading);
+      assert.equal(await page.locator('#presenterButton').textContent(), 'APRESENTADOR');
+    });
+    await check('player: lista a playlist, toca, espectro, busca por range, avança sozinho e remove', async () => {
+      await page.click('#tabPlayer');
+      assert.equal(await page.locator('#trackList li').count(), 3);
+      assert.equal(await page.locator('#trackList li[data-missing="true"]').count(), 1);
+      await page.locator('#playerVolume').evaluate(input => { input.value = '0'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      assert.equal(await page.evaluate(() => document.getElementById('playerVolumeValue').textContent), '0%');
+      await page.click('#trackList li:nth-child(1) .track-main');
+      await page.waitForFunction(() => document.getElementById('timeCurrent').textContent !== '0:00' || document.getElementById('nowTitle').textContent === 'Faixa A');
+      await page.waitForFunction(() => !document.getElementById('seekBar').disabled);
+      assert.equal(await page.locator('#nowTitle').textContent(), 'Faixa A');
+      assert.equal(await page.locator('#timeTotal').textContent(), '0:03');
+      assert.equal(await page.locator('#pauseIcon').isVisible(), true);
+      // Spectrum: the 440 Hz fixture must light bars even with the player volume at 0 (it analyses a copy).
+      await page.waitForFunction(() => {
+        const canvas = document.getElementById('spectrumCanvas');
+        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, Math.floor(canvas.height / 2)).data;
+        for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) return true;
+        return false;
+      }, null, { timeout: 8000 });
+      await page.locator('#seekBar').evaluate(input => { input.value = '500'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
+      const seeked = await page.evaluate(() => new Promise(resolve => setTimeout(() => resolve(document.getElementById('timeCurrent').textContent), 200)));
+      assert.match(seeked, /^0:0[1-2]$/, 'busca no meio da música (range): ' + seeked);
+      await page.locator('#seekBar').evaluate(input => { input.value = '985'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
+      await page.waitForFunction(() => document.getElementById('nowTitle').textContent === 'Faixa B', null, { timeout: 8000 }); // auto-advance skips nothing missing
+      await page.click('#autoNextToggle');
+      assert.equal(await page.locator('#autoNextToggle').getAttribute('aria-checked'), 'false');
+      await page.click('#trackList li:nth-child(1) .remove-band');
+      await page.waitForFunction(() => document.querySelectorAll('#trackList li').length === 2);
+      assert.equal(await page.locator('#nowTitle').textContent(), 'Faixa B');
+      // Pre-listen (monitor): per-track headphone button, disabled for missing files, asks for an output first.
+      assert.equal(await page.locator('#trackList li:nth-child(1) .cue-button').isEnabled(), true);
+      assert.equal(await page.locator('#trackList li:nth-child(2) .cue-button').isDisabled(), true);
+      await page.click('#trackList li:nth-child(1) .cue-button');
+      await page.waitForFunction(() => document.getElementById('notification').textContent.includes('saída do fone'));
+      assert.equal(await page.locator('#cueBar').isHidden(), true);
+      const outputs = await page.locator('#cueOutput option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
+      if (outputs.length) { await page.selectOption('#cueOutput', outputs[0]); assert.equal(await page.locator('#cueOutput').inputValue(), outputs[0]); }
+      assert.equal(await page.locator('#stageOutput option').first().textContent(), 'Padrão do Windows');
+      await page.screenshot({ path: path.join(artifacts, 'player-820x560.png') });
+    });
+  }, async dir => {
+    const music = path.join(dir, 'musicas');
+    await fs.mkdir(music, { recursive: true });
+    await fs.writeFile(path.join(music, 'Faixa A.wav'), wav(3));
+    await fs.writeFile(path.join(music, 'Faixa B.wav'), wav(2));
+    await fs.mkdir(path.join(dir, 'userData'), { recursive: true });
+    const track = (id, file) => ({ id, path: path.join(music, file) });
+    await fs.writeFile(path.join(dir, 'userData', 'playlist.json'), JSON.stringify({ version: 1, tracks: [track('11111111-1111-1111-1111-111111111111', 'Faixa A.wav'), track('22222222-2222-2222-2222-222222222222', 'Faixa B.wav'), track('33333333-3333-3333-3333-333333333333', 'Sumiu.mp3')] }));
+  });
+  // Loop: a 120 BPM click track; the loop must wrap on its own and the LOOP button must let the song go on.
+  await scenario('ready', async ({ page }) => {
+    await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
+    await check('loop: detecta o BPM, volta no ponto exato, sai pelo botão LOOP e fica salvo', async () => {
+      await page.click('#tabPlayer');
+      await page.locator('#playerVolume').evaluate(input => { input.value = '0'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page.click('#trackList li:nth-child(1) .track-main');
+      await page.waitForFunction(() => !document.getElementById('seekBar').disabled);
+      const position = () => page.evaluate(() => document.getElementById('seekBar').valueAsNumber / 1000 * 8);
+      await page.click('#loopDetect');
+      await page.waitForFunction(() => document.getElementById('loopBpm').value !== '', null, { timeout: 15000 });
+      assert.equal(await page.inputValue('#loopBpm'), '120');
+      await page.fill('#loopStart', '1.04');
+      await page.locator('#loopStart').dispatchEvent('change');
+      await page.click('#loopSnap');
+      assert.equal(await page.inputValue('#loopStart'), '1.1', 'início ajustado à batida (cliques em 0,1 + 0,5 k)');
+      await page.selectOption('#loopBeats', '4');
+      await page.waitForFunction(() => document.getElementById('loopButton').getAttribute('aria-pressed') === 'true' && document.getElementById('loopInfo').textContent.includes('3,100'), null, { timeout: 15000 });
+      assert.equal(await page.isVisible('#loopRegion'), true);
+      await page.locator('#seekBar').evaluate(input => { input.value = '350'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
+      let wrapped = false;
+      for (let i = 0; i < 20 && !wrapped; i++) { await page.waitForTimeout(100); const now = await position(); assert.ok(now < 3.15, `passou do fim do loop: ${now}`); wrapped = now < 2; }
+      assert.ok(wrapped, 'o loop voltou ao início');
+      await page.click('#loopButton');
+      assert.equal(await page.getAttribute('#loopButton', 'aria-pressed'), 'false');
+      await page.waitForFunction(() => document.getElementById('seekBar').valueAsNumber / 1000 * 8 > 3.3, null, { timeout: 6000 });
+      const saved = await page.evaluate(() => window.bassboost.listMusic());
+      assert.deepEqual(saved.tracks[0].loop, { bpm: 120, start: 1.1, beats: 4, enabled: true, grid: 0.1 });
+      assert.equal(await page.evaluate(async () => { try { await window.bassboost.setTrackLoop('x', { bpm: 999 }); return false; } catch { return true; } }), true);
+      await page.screenshot({ path: path.join(artifacts, 'loop-820x560.png') });
+    });
+  }, async dir => {
+    const music = path.join(dir, 'musicas');
+    await fs.mkdir(music, { recursive: true });
+    const rate = 22050, data = Buffer.alloc(rate * 8 * 2);
+    for (let time = 0.1; time < 8; time += 0.5) {
+      const start = Math.round(time * rate);
+      for (let i = 0; i < rate * 0.1; i++) data.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 60 * i / rate) * Math.exp(-i / (rate * 0.03)) * 20000), (start + i) * 2);
+    }
+    const header = wav(0).subarray(0, 44);
+    header.writeUInt32LE(36 + data.length, 4); header.writeUInt32LE(data.length, 40);
+    await fs.writeFile(path.join(music, 'Clique.wav'), Buffer.concat([header, data]));
+    await fs.mkdir(path.join(dir, 'userData'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'userData', 'playlist.json'), JSON.stringify({ version: 1, tracks: [{ id: '44444444-4444-4444-4444-444444444444', path: path.join(music, 'Clique.wav') }] }));
   });
   await scenario('missing', async ({ app, page }) => {
     await check('APO ausente: instruções, foco preso ao diálogo, ESC e volume limitado a 100%', async () => {
