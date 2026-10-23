@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, session, dialog, Tray, Menu, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, session, dialog, Tray, Menu, protocol, powerSaveBlocker, powerMonitor } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { AudioController } = require('./system-audio');
@@ -14,6 +14,10 @@ let library;
 let initialization;
 let quitting = false;
 let closing = false;
+let playing = false; // reported by the page: the stage player is playing, so closing asks first
+let closeConfirmed = false;
+let askingClose = null;
+let awake = null; // powerSaveBlocker id while the window is on screen
 // Windows paths are case-insensitive: Chromium reports the drive letter in upper case even when the app was started from "c:\...".
 const sameURL = (a, b) => a.toLowerCase() === b.toLowerCase();
 const pageURL = pathToFileURL(path.join(__dirname, 'index.html')).href;
@@ -28,6 +32,18 @@ function showWindow() {
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
+}
+// Closing stops the music on the stage: while the player plays, X and Sair ask first. One question at a time.
+function confirmClose() {
+  if (!playing || closeConfirmed) return Promise.resolve(true);
+  if (askingClose) return askingClose.then(() => false);
+  showWindow();
+  askingClose = dialog.showMessageBox(window, {
+    type: 'warning', title: 'Laquila Eventos', message: 'A música está tocando no palco.',
+    detail: 'Fechar o Laquila Eventos para o som agora. Deseja fechar mesmo assim?',
+    buttons: ['Continuar tocando', 'Fechar e parar a música'], defaultId: 0, cancelId: 0, noLink: true
+  }).then(({ response }) => (closeConfirmed = response === 1)).finally(() => { askingClose = null; });
+  return askingClose;
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -91,6 +107,7 @@ else {
     };
     handle('bassboost:setBass', singleArgument(value => controller.setBass(value)));
     handle('bassboost:setVolume', singleArgument(value => controller.setVolume(value)));
+    handle('bassboost:setOutputDevice', singleArgument(name => controller.setOutputDevice(name)));
     handle('bassboost:fade', singleArgument(value => controller.startFade(value)));
     handleData('bassboost:listMusic', async (...args) => {
       if (args.length) throw new Error('Solicitação inválida.');
@@ -113,12 +130,12 @@ else {
       await library.setLoop(args[0], args[1]);
       return { tracks: await library.list() };
     });
-    handleData('bassboost:clearMusic', async (...args) => {
-      if (args.length) throw new Error('Solicitação inválida.');
-      await library.clear();
-      return { tracks: [] };
-    });
     handle('bassboost:setBrowserGuard', singleArgument(value => controller.setBrowserGuard(value)));
+    handle('bassboost:setStageExclusive', singleArgument(value => controller.setStageExclusive(value)));
+    handleData('bassboost:setPlaying', singleArgument(value => {
+      if (typeof value !== 'boolean') throw new Error('Solicitação inválida.');
+      playing = value;
+    }));
     handleData('bassboost:getAudio', (...args) => {
       if (args.length) throw new Error('Solicitação inválida.');
       return controller.getAudioReport();
@@ -167,7 +184,7 @@ else {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Abrir Laquila Eventos', click: showWindow },
       { type: 'separator' },
-      { label: 'Sair', click: () => app.quit() }
+      { label: 'Sair', click: () => confirmClose().then(ok => { if (ok) app.quit(); }) }
     ]));
     tray.on('click', showWindow);
     tray.on('double-click', showWindow);
@@ -176,6 +193,24 @@ else {
       event.preventDefault();
       window.hide();
     });
+    // Quitting from inside (before-quit sets closing) or a Windows shutdown never waits for the question.
+    window.on('close', event => {
+      if (closing || quitting || closeConfirmed || !playing) return;
+      event.preventDefault();
+      confirmClose().then(ok => { if (ok && !window.isDestroyed()) window.close(); });
+    });
+    window.on('session-end', () => { closeConfirmed = true; });
+    // While the window is on screen the display may not sleep nor lock: a locked screen asks for the password at the worst moment.
+    const reportPower = () => controller.setPower({ awake: awake !== null, onBattery: powerMonitor.isOnBatteryPower() });
+    const keepAwake = on => {
+      if (on && awake === null) awake = powerSaveBlocker.start('prevent-display-sleep');
+      else if (!on && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
+      reportPower();
+    };
+    window.on('show', () => keepAwake(true));
+    window.on('hide', () => keepAwake(false));
+    powerMonitor.on('on-battery', reportPower);
+    powerMonitor.on('on-ac', reportPower);
     // One-way push; preload strips the Electron event and returns an unsubscribe function.
     controller.on('status', status => {
       if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('bassboost:status', status);

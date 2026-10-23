@@ -20,7 +20,7 @@ async function folder(t, beforeCleanup = async () => {}) {
 }
 class FakeBridge {
   constructor(volume = 42) { this.volume = volume; this.deviceId = 'fake-output'; this.sets = []; this.closed = false; }
-  async get() { return { volume: this.volume, muted: false, deviceId: this.deviceId }; }
+  async get() { return { volume: this.volume, muted: false, deviceId: this.deviceId, jack: this.jack ?? null }; }
   async format() { return { channels: 2, sampleRate: 48000, channelMask: 3, deviceId: this.deviceId }; }
   async set(volume) { this.sets.push(volume); await delay(3); this.volume = volume; return this.get(); }
   async close() { this.closed = true; }
@@ -176,6 +176,50 @@ test('mudança externa e troca de dispositivo removem boost persistido', async t
   bridge.deviceId = 'new-device';
   await instance.pollVolume();
   assert.equal(instance.settings.boostDb, 0);
+});
+// Each output keeps its own level; the bridge answers for whichever name the controller targets.
+class StageBridge extends FakeBridge {
+  constructor() { super(); this.device = ''; this.levels = { '': 30, 'Alto-falantes (Realtek(R) Audio)': 100 }; }
+  async get() { return { volume: this.levels[this.device], muted: false, deviceId: `id:${this.device}`, deviceName: this.device || 'Fones de ouvido (H848 Wireless headset)', fallback: false }; }
+  async set(volume) { this.sets.push([this.device, volume]); this.levels[this.device] = volume; return this.get(); }
+}
+test('volume controla a saída do palco escolhida, persiste e já abre nela', async t => {
+  const stage = 'Alto-falantes (Realtek(R) Audio)';
+  const { instance, bridge, dir } = await controller(t, { bridge: new StageBridge() });
+  assert.equal(instance.getStatus().volume, 30);
+  const status = await instance.setOutputDevice(stage);
+  assert.equal(bridge.device, stage);
+  assert.equal(status.volume, 100);
+  assert.equal(status.deviceName, stage);
+  await instance.setVolume(40);
+  assert.deepEqual(bridge.sets, [[stage, 40]]);
+  assert.equal(bridge.levels[''], 30); // The Windows default is left alone.
+  await instance.setOutputDevice(stage); // Same output again: nothing to switch.
+  await assert.rejects(instance.setOutputDevice(5), /Saída de áudio inválida/);
+  await instance.close();
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, 'output.json'), 'utf8')), { device: stage });
+  assert.deepEqual(Object.keys(JSON.parse(await fs.readFile(path.join(dir, 'settings.json'), 'utf8'))).sort(), ['bass', 'boostDb', 'bypass', 'protecao']);
+  const bridge2 = new StageBridge();
+  const reopened = new AudioController({ userData: dir, bridge: bridge2, apo: new FakeApo() });
+  t.after(() => reopened.close());
+  await reopened.initialize();
+  assert.equal(bridge2.device, stage);
+  assert.equal(reopened.getStatus().volume, 100); // the stage output's level in this fresh fake, not the default's 30
+});
+test('leitura em andamento da saída anterior não sobrescreve a nova saída do palco', async t => {
+  const { instance, bridge } = await controller(t, { bridge: new StageBridge() });
+  const read = bridge.get;
+  let resolveGet;
+  bridge.get = () => new Promise(resolve => { resolveGet = resolve; });
+  const poll = instance.pollVolume();
+  await instance.setOutputDevice('Alto-falantes (Realtek(R) Audio)');
+  resolveGet({ volume: 5, muted: false, deviceId: 'id:', deviceName: 'antiga', fallback: false });
+  await poll;
+  assert.notEqual(instance.getStatus().volume, 5);
+  bridge.get = read;
+  await instance.pollVolume();
+  assert.equal(instance.getStatus().volume, 100);
+  assert.equal(instance.getStatus().deviceName, 'Alto-falantes (Realtek(R) Audio)');
 });
 test('debounce agrega gestos por 50 ms e fechamento grava imediatamente o último estado', async t => {
   const { instance, apo, dir } = await controller(t);
@@ -368,6 +412,52 @@ test('falha ao silenciar navegadores não deixa o silenciador marcado como ligad
   await assert.rejects(instance.setBrowserGuard(true), /sem sessão de áudio/);
   assert.equal(instance.getStatus().browserGuard, false);
 });
+test('palco exclusivo silencia os outros a cada 2 s e devolve só o que silenciou, também ao fechar', async t => {
+  const bridge = new FakeBridge(50);
+  const calls = [];
+  let round = 0;
+  bridge.exclusive = async (mute, ids = []) => { calls.push([mute, ids]); return { changed: mute ? [`s${++round}`] : [], restored: mute ? 0 : ids.length }; };
+  const { instance } = await controller(t, { bridge });
+  assert.equal((await instance.setStageExclusive(true)).stageExclusive, true);
+  await delay(2200);
+  assert.ok(calls.length >= 2 && calls.every(([mute]) => mute), 'repete o silenciamento');
+  assert.equal((await instance.setStageExclusive(false)).stageExclusive, false);
+  assert.deepEqual(calls.at(-1), [false, Array.from({ length: round }, (_, i) => `s${i + 1}`)]);
+  await assert.rejects(instance.setStageExclusive('sim'), /verdadeiro ou falso/);
+  await instance.setStageExclusive(true);
+  await instance.close();
+  assert.deepEqual(calls.at(-1), [false, [`s${round}`]], 'fechar devolve o som aos outros');
+  assert.equal(instance.getStatus().stageExclusive, false);
+});
+test('falha ao deixar o palco exclusivo não o deixa marcado como ligado', async t => {
+  const bridge = new FakeBridge(50);
+  bridge.exclusive = async () => { throw new Error('sem sessão'); };
+  const { instance } = await controller(t, { bridge });
+  await assert.rejects(instance.setStageExclusive(true), /palco exclusivo: sem sessão/);
+  assert.equal(instance.getStatus().stageExclusive, false);
+});
+test('cabo do P2: visto plugado e depois ausente na mesma saída vira alerta; outra saída recomeça', async t => {
+  const { instance, bridge } = await controller(t);
+  bridge.jack = false; await instance.pollVolume();
+  assert.equal(instance.getStatus().cable, 'unknown', 'sem ter visto o cabo, não acusa');
+  bridge.jack = true; await instance.pollVolume();
+  assert.equal(instance.getStatus().cable, 'plugged');
+  bridge.jack = false; await instance.pollVolume();
+  assert.equal(instance.getStatus().cable, 'unplugged');
+  bridge.jack = null; await instance.pollVolume();
+  assert.equal(instance.getStatus().cable, 'unplugged', 'sem leitura mantém o alerta');
+  bridge.jack = true; await instance.pollVolume();
+  assert.equal(instance.getStatus().cable, 'plugged');
+  bridge.deviceId = 'usb'; bridge.jack = false; await instance.pollVolume();
+  assert.equal(instance.getStatus().cable, 'unknown', 'outra saída começa do zero');
+});
+test('energia: estado do processo principal é validado e aparece no status', async t => {
+  const { instance } = await controller(t);
+  assert.deepEqual(instance.getStatus().power, { awake: false, onBattery: false });
+  instance.setPower({ awake: true, onBattery: true });
+  assert.deepEqual(instance.getStatus().power, { awake: true, onBattery: true });
+  assert.throws(() => instance.setPower({ awake: 'sim', onBattery: false }), /energia inválido/);
+});
 
 test('saúde: memória segue o Gerenciador de Tarefas e detalhes são saneados', () => {
   const health = require('../health');
@@ -409,4 +499,42 @@ test('outro botão de fade retoma em vez de parar, e o FADE IN de impacto desfaz
   assert.equal(bridge.volume, 100);
   assert.equal(instance.getStatus().fadeParked, null);
   await assert.rejects(instance.startFade({ direction: 'out', seconds: 1, level: 30, tag: 'dj' }), /inválida/);
+});
+test('toque de fade recusado não muda o volume guardado nem o botão que volta a ele', async t => {
+  const { instance, bridge } = await controller(t, { volume: 80 });
+  await instance.startFade({ direction: 'out', seconds: 0.1, level: 0, tag: 'slow' });
+  await instance.activeFade.promise;
+  await assert.rejects(instance.startFade({ direction: 'out', seconds: 0.2, level: 0, tag: 'presenter' }), /já está em 0%/);
+  assert.deepEqual([instance.getStatus().fadeParked, instance.getStatus().fadeParkedBy], [80, 'slow']);
+  await instance.startFade({ direction: 'in', seconds: 0.1, level: 'last', tag: 'slow' });
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 80);
+});
+test('APRESENTADOR com o som zerado sobe até o nível e VOLTAR retorna ao volume de antes do FADE OUT', async t => {
+  const { instance, bridge } = await controller(t, { volume: 80 });
+  await instance.startFade({ direction: 'out', seconds: 0.1, level: 0, tag: 'slow' });
+  await instance.activeFade.promise;
+  bridge.sets.length = 0;
+  await instance.startFade({ direction: 'out', seconds: 0.2, level: 20, tag: 'presenter' });
+  assert.deepEqual([instance.getStatus().fading, instance.getStatus().fadingTag], ['out', 'presenter']);
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 20);
+  assert.ok(bridge.sets.every((value, i, all) => !i || value >= all[i - 1]), 'rampa ascendente');
+  assert.deepEqual([instance.getStatus().fadeParked, instance.getStatus().fadeParkedBy], [80, 'presenter']);
+  await instance.startFade({ direction: 'in', seconds: 0.2, level: 'last', tag: 'presenter' });
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 80);
+  assert.deepEqual([instance.getStatus().fadeParked, instance.getStatus().fadeParkedBy], [null, '']);
+});
+test('APRESENTADOR sem volume guardado só sobe até o nível, sem virar VOLTAR', async t => {
+  const { instance, bridge } = await controller(t, { volume: 0 });
+  await instance.startFade({ direction: 'out', seconds: 0.2, level: 25, tag: 'presenter' });
+  assert.equal(instance.getStatus().fading, 'in');
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 25);
+  assert.deepEqual([instance.getStatus().fadeParked, instance.getStatus().fadeParkedBy], [null, '']);
+  await assert.rejects(instance.startFade({ direction: 'out', seconds: 0.2, level: 25, tag: 'presenter' }), /já está em 25%/);
+  await instance.startFade({ direction: 'out', seconds: 0.1, level: 100, tag: 'presenter' });
+  await instance.activeFade.promise;
+  assert.equal(bridge.volume, 100, 'o nível vai até 100%');
 });

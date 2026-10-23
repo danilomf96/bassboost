@@ -26,6 +26,30 @@
     elements.notification.hidden = !message;
     if (message && !persistent) notificationTimer = setTimeout(() => { elements.notification.hidden = true; }, 6500);
   }
+  // Event-safety alerts stay until their cause is gone; a warning (battery) can be hidden until it happens again.
+  const alerts = new Map(), hiddenAlerts = new Set();
+  let alertsShown = '';
+  function setAlert(key, message, kind = 'error') {
+    if (message) alerts.set(key, { message, kind });
+    else { alerts.delete(key); hiddenAlerts.delete(key); }
+    const visible = [...alerts].filter(([name]) => !hiddenAlerts.has(name)).sort(([, a], [, b]) => (a.kind === 'warn') - (b.kind === 'warn')); // errors first
+    const signature = JSON.stringify(visible);
+    if (signature === alertsShown) return;
+    alertsShown = signature;
+    const box = $('alerts');
+    box.replaceChildren(...visible.map(([name, alert]) => {
+      const item = document.createElement('p');
+      item.dataset.kind = alert.kind; item.textContent = alert.message;
+      if (alert.kind === 'warn') {
+        const hide = document.createElement('button'); hide.type = 'button'; hide.className = 'text-button'; hide.textContent = 'Ocultar';
+        hide.addEventListener('click', () => { hiddenAlerts.add(name); setAlert(name, alert.message, alert.kind); });
+        item.append(hide);
+      }
+      return item;
+    }));
+    box.hidden = !visible.length;
+    elements.appShell.style.setProperty('--alerts-height', box.hidden ? '0px' : `${box.offsetHeight + 6}px`);
+  }
   function viewState() {
     const view = { ...status, pro: { ...proState.defaults(), ...status?.pro } };
     for (const [key, value] of optimistic) view[key] = value;
@@ -37,6 +61,9 @@
     if (!newStatus) return;
     if (!status || newStatus.revision >= status.revision) status = newStatus;
     render();
+    setAlert('cable', status.cable === 'unplugged' ? 'Cabo do P2 desconectado: o som pode estar saindo pelos alto-falantes do notebook. Confira o cabo.' : '');
+    setAlert('fallback', status.outputFallback ? `Saída do palco não encontrada: o volume está controlando "${status.deviceName || 'a saída padrão'}".` : '');
+    setAlert('battery', status.power?.onBattery ? 'Notebook na bateria: ligue o carregador para o evento.' : '', 'warn');
     const error = [status.apoError, status.volumeError, status.settingsError, status.cleanupError].filter(Boolean).join(' ');
     if (error !== notifiedError) {
       notifiedError = error;
@@ -75,7 +102,8 @@
     elements.volumeKnob.classList.toggle('is-boost', view.volume > 100);
     elements.boostBadge.hidden = !(view.volume > 100);
     elements.bassHint.textContent = !ready ? 'Configure o Equalizer APO' : view.bypass ? 'Ajuste salvo · efeito em bypass' : `Punch ${view.pro.punch} Hz · sub ${view.pro.sub} Hz`;
-    elements.volumeHint.textContent = !view.volumeAvailable ? 'Saída de áudio indisponível' : view.muted ? 'Windows no mudo · desative nas teclas do PC' : view.volume > 100 ? (view.bypass ? `Boost +${view.boostDb.toFixed(1)} dB suspenso no bypass` : `Windows 100% · boost +${view.boostDb.toFixed(1)} dB`) : ready ? 'Volume mestre do Windows' : 'Volume do Windows · disponível até 100%';
+    elements.volumeHint.textContent = !view.volumeAvailable ? 'Saída de áudio indisponível' : view.outputFallback ? 'Palco não encontrado · controlando o padrão do Windows' : view.muted ? 'Windows no mudo · desative nas teclas do PC' : view.volume > 100 ? (view.bypass ? `Boost +${view.boostDb.toFixed(1)} dB suspenso no bypass` : `Windows 100% · boost +${view.boostDb.toFixed(1)} dB`) : view.deviceName ? `Controla: ${view.deviceName}${ready ? '' : ' · até 100%'}` : ready ? 'Volume mestre do Windows' : 'Volume do Windows · disponível até 100%';
+    elements.volumeHint.title = view.deviceName ? `Volume, fades e boost atuam em: ${view.deviceName}` : '';
     const state = !ready ? view.apoState : applying ? 'checking' : view.bypass ? 'bypass' : 'active';
     const labels = { checking: ready ? 'Aplicando ajustes...' : 'Verificando...', active: 'Ativo no sistema', missing: 'Equalizer APO não encontrado', error: 'Falha ao salvar os filtros', permission: 'Permissão necessária', bypass: 'BYPASS · filtros desligados' };
     elements.statusIndicator.dataset.state = state;
@@ -95,6 +123,9 @@
     elements.fadeOutButton.title = returning ? 'Sobe o volume de volta ao nível de antes do FADE OUT, na duração escolhida.' : 'Baixa o volume do Windows até zero, na duração escolhida. Aperte de novo para voltar (FADE IN).';
     elements.browserGuardToggle.disabled = !view.volumeAvailable;
     elements.browserGuardToggle.setAttribute('aria-checked', String(Boolean(view.browserGuard)));
+    $('stageExclusiveToggle').disabled = !view.volumeAvailable;
+    $('stageExclusiveToggle').setAttribute('aria-checked', String(Boolean(view.stageExclusive)));
+    $('stageChip').hidden = !view.stageExclusive;
     elements.protectionToggle.disabled = !ready || view.bypass;
     elements.protectionToggle.title = !ready ? 'Disponível com o Equalizer APO configurado.' : view.bypass ? 'Bloqueada enquanto o BYPASS está ligado: desligue o BYPASS para mudar.' : '';
     elements.protectionToggle.setAttribute('aria-checked', String(view.protecao));
@@ -210,6 +241,16 @@
   function isReturning(view, tag) {
     return view.fading ? view.fading === 'out' && view.fadingTag === tag : Boolean(view.fadeParked) && view.fadeParkedBy === tag;
   }
+  // Selects open their list as one card with the field (styles.css): below it, or upwards when the list would not fit.
+  // The footer always opens upwards in CSS. Decided before the picker opens, so the card never flips while open.
+  function placePicker(event) {
+    const select = event.target.closest?.('select');
+    if (!select || select.closest('.fade-control') || select.matches(':open')) return;
+    const box = select.getBoundingClientRect(), below = innerHeight - box.bottom;
+    select.dataset.drop = below < select.options.length * 25 + 8 && box.top > below ? 'up' : 'down';
+  }
+  document.addEventListener('pointerdown', placePicker, true);
+  document.addEventListener('keydown', placePicker, true);
   // Dry fade in (impact) and slow fade out by default; the choices are remembered.
   function rememberedSelect(select, key, fallback) {
     let saved = null;
@@ -610,6 +651,10 @@
       $('startupList').textContent = startup.length ? `Iniciam com o Windows: ${startup.join(', ')}.` : 'Nenhum programa de inicialização encontrado.';
     }
     $('audioDevice').textContent = health.audio ? (health.audio.deviceName || 'Saída padrão sem nome') : (health.audioError || 'Lendo saída...');
+    if (status) {
+      $('cableState').textContent = { plugged: 'Cabo do P2: conectado.', unplugged: 'Cabo do P2: DESCONECTADO. Confira o cabo.', unknown: 'Cabo do P2: nenhum cabo detectado nesta saída. Com o cabo plugado, o app avisa se ele sair.' }[status.cable];
+      $('powerState').textContent = `${status.power.onBattery ? 'Na bateria: ligue o carregador.' : 'Na tomada.'} ${status.power.awake ? 'A tela fica ligada enquanto a janela do app estiver aberta.' : 'Com o app na bandeja, a tela pode apagar.'}`;
+    }
     const sessions = $('audioSessions'); sessions.replaceChildren();
     if (health.audio) {
       const live = item => item.active && item.peak > 0.01;
@@ -643,6 +688,17 @@
     try { update(await api.setBrowserGuard(elements.browserGuardToggle.getAttribute('aria-checked') !== 'true')); refreshHealth(true); }
     catch (error) { notify(error.message); }
   });
+  // Palco exclusivo is remembered, so an event PC opens with the stage already protected (the header chip shows it).
+  const STAGE_EXCLUSIVE_KEY = 'bassboost.palco.exclusivo';
+  async function setStageExclusive(value) {
+    try {
+      update(await api.setStageExclusive(value));
+      try { localStorage.setItem(STAGE_EXCLUSIVE_KEY, String(value)); } catch {}
+      refreshHealth(healthOpen());
+    } catch (error) { notify(error.message); }
+  }
+  $('stageExclusiveToggle').addEventListener('click', () => setStageExclusive($('stageExclusiveToggle').getAttribute('aria-checked') !== 'true'));
+  $('stageChip').addEventListener('click', () => { $('tabHealth').click(); $('tabHealth').focus(); });
   setInterval(() => { if (api && !document.hidden) refreshHealth(healthOpen()); }, 3000);
 
 
@@ -794,7 +850,7 @@
   // Músicas com loop marcado vão para o LoopEngine; as demais continuam no <audio>.
   const bpm = window.BassBoostBpm;
   const loopEngine = new LoopEngine();
-  const player = { audio: new Audio(), tracks: [], index: -1, scrubbing: false, clearTimer: 0, loopOn: true, taps: [], loopTrackId: '' };
+  const player = { audio: new Audio(), tracks: [], index: -1, scrubbing: false, loopOn: true, taps: [], loopTrackId: '', reportedPlaying: false };
   player.media = player.audio;
   let loopInfoOverride = ''; // temporary message in the loop row (analysis, tap...)
   player.audio.preload = 'metadata';
@@ -806,14 +862,14 @@
   function renderPlayer() {
     const track = currentTrack();
     const playing = Boolean(track) && !player.media.paused;
-    $('playerCount').textContent = `${player.tracks.length} ${player.tracks.length === 1 ? 'música' : 'músicas'}`;
+    // The main process asks before closing while the stage player is playing.
+    if (api && playing !== player.reportedPlaying) { player.reportedPlaying = playing; api.setPlaying(playing).catch(() => {}); }
     $('nowTitle').textContent = track ? track.name : 'Nenhuma música tocando';
     // SVG elements have no .hidden property, so the attribute is toggled directly.
     $('playIcon').toggleAttribute('hidden', playing); $('pauseIcon').toggleAttribute('hidden', !playing);
     $('playButton').setAttribute('aria-label', playing ? 'Pausar' : 'Tocar');
     $('playButton').disabled = !playable();
     $('prevButton').disabled = !track; $('nextButton').disabled = !track || player.index >= player.tracks.length - 1;
-    $('clearMusicButton').disabled = !player.tracks.length;
     $('seekBar').disabled = !track || !Number.isFinite(player.media.duration);
     const list = $('trackList');
     if (list.children.length !== player.tracks.length || [...list.children].some((item, i) => item.dataset.id !== player.tracks[i].id || item.dataset.missing !== String(player.tracks[i].missing))) {
@@ -993,12 +1049,6 @@
       if (result.skipped) notify(`${result.skipped} arquivo(s) ignorado(s): formato não suportado ou arquivo ilegível.`, 'info');
     } catch (error) { notify(error.message); }
   });
-  $('clearMusicButton').addEventListener('click', async () => {
-    const button = $('clearMusicButton');
-    if (!player.clearTimer) { button.textContent = 'Confirmar: limpar tudo?'; player.clearTimer = setTimeout(() => { player.clearTimer = 0; button.textContent = 'Limpar lista'; }, 3000); return; }
-    clearTimeout(player.clearTimer); player.clearTimer = 0; button.textContent = 'Limpar lista';
-    try { player.media.pause(); setTracks((await api.clearMusic()).tracks); } catch (error) { notify(error.message); }
-  });
 
   // Duas saídas: o player toca no Palco (P2) e a pré-escuta toca só no Fone, com um segundo elemento de áudio.
   const cue = { audio: new Audio(), index: -1 };
@@ -1013,6 +1063,11 @@
       notify(`Não foi possível usar a saída "${select.selectedOptions[0]?.textContent || ''}": ${error.message}`);
       select.value = ''; for (const target of targets) await target.setSinkId('').catch(() => {});
     }
+    // O volume e os fades controlam a saída do palco pelo nome, não o padrão do Windows.
+    if (selectId === 'stageOutput' && api) {
+      try { update(await api.setOutputDevice(select.value ? select.selectedOptions[0].textContent : '')); }
+      catch (error) { notify(error.message); }
+    }
   }
   async function loadOutputs() {
     let devices = [];
@@ -1025,6 +1080,8 @@
       // The id is stable per session; fall back to the name when Chromium renumbers it.
       const match = devices.find(device => device.deviceId === wanted.id) || devices.find(device => wanted.label && device.label === wanted.label);
       select.value = match ? match.deviceId : '';
+      // The chosen stage output is gone (USB unplugged, Bluetooth off): the music falls back to the Windows default.
+      if (selectId === 'stageOutput') setAlert('stage', wanted.label && !match ? `Saída do palco "${wanted.label}" desconectada: a música está indo para a saída padrão do Windows.` : '');
       await applySink(selectId);
     }
   }
@@ -1226,6 +1283,7 @@
     refreshHealth();
     loadPlaylist();
     loadOutputs();
+    try { if (localStorage.getItem(STAGE_EXCLUSIVE_KEY) === 'true') setStageExclusive(true); } catch {}
     window.addEventListener('beforeunload', unsubscribe, { once: true });
   }
 })();

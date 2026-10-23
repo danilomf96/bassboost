@@ -61,7 +61,8 @@ test('IR preparada mas config não commitada nunca apaga a IR anterior em uso',a
   await store.cleanup();await fs.access(path.join(configDir,a.ir.relativePath));await assert.rejects(fs.access(path.join(configDir,b.ir.relativePath)),{code:'ENOENT'});
 });
 test('ponte fica abaixo do limite EncodedCommand e libera GetMixFormat sem stream',async()=>{
-  const script=await fs.readFile(path.join(__dirname,'..','volume-bridge.ps1'),'utf8');// The bridge now travels gzip-compressed inside a loader, so the limit applies to the compressed command line.
-  const loader=`$m=New-Object IO.MemoryStream(,[Convert]::FromBase64String('${require('node:zlib').gzipSync(Buffer.from(script,'utf8')).toString('base64')}'));`+'x'.repeat(300);assert.ok(Buffer.from(loader,'utf16le').toString('base64').length<24000,'comando de lançamento deve ficar bem abaixo de 32767 caracteres');
+  const script=await fs.readFile(path.join(__dirname,'..','volume-bridge.ps1'),'utf8');// The script goes through stdin; only the fixed loader is on the command line, whatever the bridge size.
+  const {BRIDGE_LOADER}=require('../system-audio');assert.ok(Buffer.from(BRIDGE_LOADER,'utf16le').toString('base64').length<4000,'comando de lançamento deve ficar bem abaixo de 32767 caracteres');
+  assert.doesNotMatch(BRIDGE_LOADER,/FromBase64String\('/,'o script não viaja na linha de comando');
   assert.match(script,/Marshal\.FreeCoTaskMem\(format\)/);assert.match(script,/GetMixFormat\(out format\)/);assert.doesNotMatch(script,/\.Initialize\(/);
 });

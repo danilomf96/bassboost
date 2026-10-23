@@ -8,7 +8,7 @@ Painel offline para Windows 11 x64, Electron 44 e Equalizer APO. Não reproduz m
 
 **Abra o atalho `BassBoost` na Área de Trabalho ou `dist\win-unpacked\BassBoost.exe`.** Mantenha a pasta `win-unpacked` inteira. Esse pacote inclui o Electron e não exige Node.js.
 
-Ao minimizar, o BassBoost fica na bandeja do sistema, perto do relógio (o Windows pode colocá-lo no menu da seta). Clique no ícone para reabrir; o botão direito oferece **Abrir BassBoost** e **Sair**. O botão X continua encerrando o programa.
+Ao minimizar, o BassBoost fica na bandeja do sistema, perto do relógio (o Windows pode colocá-lo no menu da seta). Clique no ícone para reabrir; o botão direito oferece **Abrir BassBoost** e **Sair**. O botão X encerra o programa; com música tocando no palco, ele e o **Sair** perguntam antes (veja Blindagem).
 
 O arquivo `dist\BassBoost.exe` que já existia é o portátil antigo da v1 e **não contém esta edição**. Ele foi preservado. `npm run dist` pode gerar outro portátil, mas essa compactação é opcional e não foi repetida nesta entrega.
 
@@ -38,7 +38,8 @@ Na barra inferior, **FADE IN** e **FADE OUT** movem o volume mestre do Windows p
 
 - **FADE IN seco (impacto):** de onde o volume está (por exemplo, 50% de repouso) até **100%** ou **90%**, em 0,3 s por padrão (0,1 a 10 s). Ex.: com o som em 30–35%, um toque o leva a 100% quase de imediato.
 - **Botão lento (FADE OUT ↔ FADE IN):** o primeiro toque baixa até 0 em 5 s por padrão (2 a 30 s) e guarda o nível de onde saiu; o rótulo passa a **FADE IN**, e o toque seguinte sobe de volta a esse nível na mesma duração. Tocar no meio da rampa inverte o sentido a partir do nível atual.
-- **APRESENTADOR:** baixa o volume em fade suave até o nível de som ambiente (30% por padrão; 20 a 50%) em 2 s por padrão (1 a 5 s), para o apresentador chamar o palestrante com a música ao fundo. Guarda o volume de antes e passa a se chamar **VOLTAR**: o toque seguinte sobe de volta a ele na mesma duração. O FADE IN de impacto também pode tirar do som ambiente direto para 90% ou 100%.
+- **APRESENTADOR:** leva o volume em fade suave até o nível escolhido (30% por padrão; 0 a 100%, de 5 em 5%) em 2 s por padrão (1 a 5 s), para o apresentador falar com a música ao fundo. Acima do nível, baixa e guarda o volume de antes; abaixo dele (por exemplo, depois de um FADE OUT), sobe. Havendo um volume guardado maior que o nível, o botão passa a se chamar **VOLTAR**: o toque seguinte sobe de volta a ele na mesma duração. Depois de um FADE OUT, isso é o volume de antes do FADE OUT. Sem volume guardado (som zerado pelo knob), ele apenas sobe até o nível. O FADE IN de impacto também pode tirar do som ambiente direto para 90% ou 100%.
+- Um toque recusado (por exemplo, FADE OUT com o volume já em 0%) não altera nada: o volume guardado e o botão que volta a ele continuam os mesmos.
 - Clicar no mesmo botão durante a rampa a interrompe onde está; o botão oposto inverte a partir do nível atual. Mexer no knob de volume cancela a rampa e esquece o nível guardado.
 - O fade atua só no volume do Windows (o boost acima de 100% é mantido) e vale para todo o som do sistema, não para um aplicativo específico. Uma mesa de som externa não é afetada. Fechar o BassBoost durante a rampa a conclui de imediato.
 
@@ -60,10 +61,21 @@ A aba **Player** toca músicas do computador sem usar navegador.
 ## Saúde do PC (para o evento)
 
 - **RAM no cabeçalho:** o chip "RAM 87%" mostra a memória física em uso (mesma conta do Gerenciador de Tarefas) e muda de cor: verde abaixo de 80%, âmbar de 80%, vermelho a partir de 90%. Clique nele para abrir a aba.
-- **Aba Saúde do PC:** barra de RAM com orientação, os seis maiores consumidores de memória, o nome da saída de áudio padrão (confira se é a saída P2/fone), as fontes de som abertas agora (quem está **tocando**, quem está **mudo**, quais são navegadores), quantos eventos do Windows ainda tocam som e os programas que iniciam com o Windows. Atualiza a cada 3 s com a aba aberta.
+- **Aba Saúde do PC:** barra de RAM com orientação, os seis maiores consumidores de memória, o nome da saída do Palco (P2) e o estado do cabo, as fontes de som abertas nela agora (quem está **tocando**, quem está **mudo**, quais são navegadores), energia e tela, quantos eventos do Windows ainda tocam som e os programas que iniciam com o Windows. Atualiza a cada 3 s com a aba aberta.
 - **Silenciar navegadores:** liga o mudo por aplicativo do Windows em Chrome, Edge, Firefox, Brave, Opera, Vivaldi e similares e repete a cada 2 s para pegar abas novas. Não altera o volume mestre nem os fades. Ao desligar ou fechar o aplicativo, os navegadores voltam a tocar.
 - Para já abrir com os navegadores silenciados, inicie com o argumento `--silenciar-navegadores` (por exemplo, no atalho).
-- Tudo é leitura, exceto o mudo dos navegadores. O aplicativo não fecha programas, não muda o esquema de sons do Windows e não altera a inicialização: só informa.
+- Tudo é leitura, exceto o mudo dos navegadores e o palco exclusivo. O aplicativo não fecha programas, não muda o esquema de sons do Windows e não altera a inicialização: só informa.
+
+## Blindagem para o evento
+
+- **Tela e suspensão:** enquanto a janela do app está aberta (não na bandeja), a tela não apaga nem bloqueia por inatividade e o PC não dorme. Na bandeja, o Windows volta a seguir o plano de energia. Políticas da empresa ainda podem forçar o bloqueio.
+- **Fechar com música tocando:** o X e o **Sair** da bandeja perguntam antes, porque fechar para o som do palco. **Continuar tocando** é a resposta padrão. Desligar ou reiniciar o Windows não espera a pergunta.
+- **Palco exclusivo** (Saúde do PC): só este app toca na saída do palco. Silencia nela os outros aplicativos (Teams, WhatsApp, players) e os sons do Windows, repetindo a cada 2 s. O próprio app nunca é silenciado. Ao desligar ou fechar, devolve o som só a quem ele silenciou; o que você já tinha deixado mudo continua mudo. A escolha é lembrada ao reabrir, e o indicador **PALCO EXCLUSIVO** no cabeçalho mostra que está ligado.
+- **Alertas que ficam na tela** até a causa sumir, acima do rodapé (os críticos primeiro):
+  - **Cabo do P2 desconectado:** neste notebook, o P2 e os alto-falantes são a mesma saída do Windows, e sem o cabo o som vai para o alto-falante. O driver só informa o cabo enquanto ele está plugado; por isso o alerta vale para um cabo visto plugado que depois saiu, na mesma saída.
+  - **Saída do palco desconectada:** a saída escolhida em Palco (P2) sumiu (USB desligado, Bluetooth fora) e a música foi para a saída padrão. Some quando a saída volta.
+  - **Saída do palco não encontrada:** o volume está controlando outra saída.
+  - **Notebook na bateria:** aviso que pode ser ocultado; volta se o carregador sair de novo.
 
 ## EQ profissional
 

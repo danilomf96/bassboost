@@ -18,6 +18,7 @@
         <div class="system-status">
           <div class="status-row">
             <button id="ramChip" type="button" class="ram-chip" data-level="ok" title="Memória RAM em uso. Clique para abrir Saúde do PC.">RAM <output id="ramValue">—</output></button>
+            <button id="stageChip" type="button" class="ram-chip stage-chip" hidden title="Palco exclusivo ligado: só este aplicativo toca na saída do palco. Clique para abrir Saúde do PC.">PALCO EXCLUSIVO</button>
             <!-- Hidden on screen (the BYPASS button already shows its state); kept for screen readers and errors are still shown as notifications. -->
             <div id="statusIndicator" class="status-indicator sr-only" data-state="checking" role="status" aria-live="polite">
               <span class="status-led" aria-hidden="true"></span><span id="statusText">Verificando...</span>
@@ -75,7 +76,6 @@
       </section>
 
       <section id="playerPanel" class="advanced-panel scroll-panel player-panel" role="tabpanel" tabindex="0" aria-labelledby="tabPlayer" hidden>
-        <div class="panel-topline"><h2>PLAYER</h2><span id="playerCount" class="panel-caption">0 músicas</span></div>
         <div class="now-playing">
           <div class="now-top"><p id="nowTitle" class="now-title">Nenhuma música tocando</p><label class="player-volume">Volume <input id="playerVolume" type="range" min="0" max="100" step="1" value="100" /><output id="playerVolumeValue" for="playerVolume">100%</output></label></div>
           <div class="player-line">
@@ -105,8 +105,8 @@
           <label class="output-field">Fone (pré-escuta) <select id="cueOutput"><option value="">Padrão do Windows</option></select></label>
         </div>
         <div id="cueBar" class="cue-bar" hidden><span id="cueLabel">Pré-ouvindo</span><button id="cueStop" type="button" class="compact-button">Parar pré-escuta</button></div>
-        <ol id="trackList" class="track-list" aria-label="Playlist"></ol>
-        <div class="panel-footline"><div class="player-actions"><button id="addMusicButton" type="button" class="compact-button">+ Adicionar músicas</button><button id="clearMusicButton" type="button" class="text-button" disabled>Limpar lista</button></div><div class="protection-control"><button id="autoNextToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="autoNextLabel"><span class="switch-thumb"></span></button><label id="autoNextLabel" for="autoNextToggle">Avançar sozinho</label></div></div>
+        <ol id="trackList" class="track-list scroll-panel" aria-label="Playlist"></ol>
+        <div class="panel-footline"><div class="player-actions"><button id="addMusicButton" type="button" class="compact-button">+ Adicionar músicas</button></div><div class="protection-control"><button id="autoNextToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="autoNextLabel"><span class="switch-thumb"></span></button><label id="autoNextLabel" for="autoNextToggle">Avançar sozinho</label></div></div>
       </section>
 
       <section id="eqPanel" class="advanced-panel eq-panel" role="tabpanel" aria-labelledby="tabEq" hidden>
@@ -168,11 +168,16 @@
           <div class="health-card">
             <h3>Saída de áudio</h3>
             <p id="audioDevice" class="health-line">Lendo saída...</p>
-            <p class="panel-note">A saída P2 (fone) do notebook aparece aqui quando o cabo está ligado. Confirme o nome antes do evento.</p>
+            <p id="cableState" class="health-line">Cabo do P2: verificando...</p>
+            <p class="panel-note">É a saída do Palco (P2) escolhida no Player. Confirme o nome antes do evento.</p>
             <h3>Fontes de som agora</h3>
             <ul id="audioSessions" class="health-list"></ul>
             <div class="protection-control health-switch"><button id="browserGuardToggle" type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="browserGuardLabel" aria-describedby="browserGuardHelp"><span class="switch-thumb"></span></button><label id="browserGuardLabel" for="browserGuardToggle">Silenciar navegadores</label></div>
             <p id="browserGuardHelp" class="panel-note">Silencia o áudio de Chrome, Edge, Firefox e similares e repete a cada 2 s para pegar abas novas. Ao fechar o aplicativo, os navegadores voltam a tocar.</p>
+            <div class="protection-control health-switch"><button id="stageExclusiveToggle" type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="stageExclusiveLabel" aria-describedby="stageExclusiveHelp"><span class="switch-thumb"></span></button><label id="stageExclusiveLabel" for="stageExclusiveToggle">Palco exclusivo</label></div>
+            <p id="stageExclusiveHelp" class="panel-note">Só o Laquila Eventos toca na saída do palco: silencia nela os outros aplicativos (Teams, WhatsApp, players) e os sons do Windows, repetindo a cada 2 s. Fica lembrado ao reabrir. Ao desligar ou fechar o aplicativo, eles voltam a tocar.</p>
+            <h3>Energia e tela</h3>
+            <p id="powerState" class="health-line">Verificando...</p>
             <h3>Sons e programas do Windows</h3>
             <p id="soundScheme" class="health-line">Verificando...</p>
             <p id="startupList" class="panel-note"></p>
@@ -190,12 +195,13 @@
       <footer class="toolbar">
         <button id="bypassButton" type="button" class="bypass-button" aria-pressed="false" disabled title="Liga ou desliga os filtros. O volume do Windows continua funcionando. Atalho: B."><span class="button-led" aria-hidden="true"></span>BYPASS</button>
         <div class="fade-control" role="group" aria-label="Fade in do volume do Windows"><button id="fadeInButton" type="button" class="bypass-button fade-button" aria-pressed="false" disabled title="Sobe o volume do Windows até o nível escolhido à direita. Clique de novo para parar.">FADE IN</button><select id="fadeInDuration" aria-label="Duração do fade in" title="Duração"><option value="0.1">0,1 s</option><option value="0.2">0,2 s</option><option value="0.3">0,3 s</option><option value="0.5">0,5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="5">5 s</option><option value="10">10 s</option></select><select id="fadeInLevel" aria-label="Nível final do fade in" title="Nível final do fade in"><option value="90">90%</option><option value="100">100%</option></select></div>
-        <div class="fade-control" role="group" aria-label="Fade out do volume do Windows"><button id="fadeOutButton" type="button" class="bypass-button fade-button" aria-pressed="false" disabled title="Baixa o volume do Windows até zero, na duração escolhida. Aperte de novo para voltar (FADE IN).">FADE OUT</button><select id="fadeOutDuration" aria-label="Duração do fade out" title="Duração"><option value="2">2 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option></select></div>
-        <div class="fade-control" role="group" aria-label="Fade do apresentador"><button id="presenterButton" type="button" class="bypass-button fade-button" aria-pressed="false" disabled title="Baixa o volume do Windows ao nível de som ambiente enquanto o apresentador chama o palestrante. Aperte de novo para voltar.">APRESENTADOR</button><select id="presenterDuration" aria-label="Duração do fade do apresentador" title="Duração"><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option></select><select id="presenterLevel" aria-label="Nível do som ambiente durante o apresentador" title="Nível do som ambiente"><option value="20">20%</option><option value="25">25%</option><option value="30">30%</option><option value="35">35%</option><option value="40">40%</option><option value="50">50%</option></select></div>
+        <div class="fade-control" role="group" aria-label="Fade out do volume do Windows"><button id="fadeOutButton" type="button" class="bypass-button fade-button" aria-pressed="false" disabled title="Baixa o volume do Windows até zero, na duração escolhida. Aperte de novo para voltar (FADE IN).">FADE OUT</button><select id="fadeOutDuration" aria-label="Duração do fade out" title="Duração"><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option></select></div>
+        <div class="fade-control" role="group" aria-label="Fade do apresentador"><button id="presenterButton" type="button" class="bypass-button fade-button" aria-pressed="false" disabled title="Leva o volume ao nível escolhido à direita enquanto o apresentador fala: baixa ou, depois de um FADE OUT, sobe. Aperte de novo para voltar.">APRESENTADOR</button><select id="presenterDuration" aria-label="Duração do fade do apresentador" title="Duração"><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option></select><select id="presenterLevel" aria-label="Nível do volume durante o apresentador" title="Nível do apresentador (0 a 100%)"><option value="0">0%</option><option value="5">5%</option><option value="10">10%</option><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="30">30%</option><option value="35">35%</option><option value="40">40%</option><option value="45">45%</option><option value="50">50%</option><option value="55">55%</option><option value="60">60%</option><option value="65">65%</option><option value="70">70%</option><option value="75">75%</option><option value="80">80%</option><option value="85">85%</option><option value="90">90%</option><option value="95">95%</option><option value="100">100%</option></select></div>
         <div class="protection-control"><button id="protectionToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="protectionLabel" aria-describedby="protectionHelp" disabled><span class="switch-thumb"></span></button><label id="protectionLabel" for="protectionToggle">Proteção contra distorção</label><span class="info-wrap"><button type="button" class="info-button" aria-label="Sobre a proteção contra distorção" aria-describedby="protectionHelp">i</button><span id="protectionHelp" class="tooltip" role="tooltip">Reduz o pré-amplificador para dar espaço ao grave. Ainda pode haver distorção com ganhos altos; nesse caso, diminua o grave ou o volume.</span></span></div>
         <div class="persistence-info info-wrap"><button type="button" class="persistence-button" aria-describedby="persistenceHelp"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.75v6.5M4.4 3.6a5.75 5.75 0 1 0 7.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg><span>Efeito persistente</span></button><span id="persistenceHelp" class="tooltip" role="tooltip">O Equalizer APO mantém o efeito mesmo com o BassBoost fechado. Ative BYPASS antes de fechar para desativar os filtros.</span></div>
       </footer>
       <p id="knobHelp" class="sr-only">Arraste em círculo a partir de onde segurar o knob; clicar não altera o valor. Segure Shift para ajuste fino e para desativar o encaixe do volume em cem por cento. Use também a roda do mouse, setas, Home e End. Duplo clique restaura o padrão. Fora dos knobs e dos campos, setas para cima e para baixo ajustam o volume em cinco por cento. B alterna o bypass global. R restaura o grave em mais seis decibéis.</p>
+      <div id="alerts" class="alerts" role="alert" hidden></div>
       <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
     </main>
 

@@ -81,14 +81,14 @@ async function scenario(mode, action, prepare) {
   await fs.mkdir(artifacts, { recursive: true });
   await scenario('ready', async ({ app, page, dir }) => {
     await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
-    await check('janela 820×560, mínimo 680×480, isolamento e dezoito métodos públicos validados', async () => {
+    await check('janela 820×560, mínimo 680×480, isolamento e vinte métodos públicos validados', async () => {
       const config = await app.evaluate(({ BrowserWindow }) => {
         const window = BrowserWindow.getAllWindows()[0];
         const prefs = window.webContents.getLastWebPreferences();
         return { size: window.getSize(), min: window.getMinimumSize(), isolated: prefs.contextIsolation, node: prefs.nodeIntegration, sandbox: prefs.sandbox };
       });
       assert.deepEqual(config, { size: [820, 560], min: [680, 480], isolated: true, node: false, sandbox: true });
-      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['addMusic', 'clearMusic', 'concederPermissao', 'fade', 'getAudio', 'getHealth', 'getStatus', 'listMusic', 'onStatus', 'removeMusic', 'setBass', 'setBrowserGuard', 'setBypass', 'setPitch432', 'setPro', 'setProtecao', 'setTrackLoop', 'setVolume']);
+      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['addMusic', 'concederPermissao', 'fade', 'getAudio', 'getHealth', 'getStatus', 'listMusic', 'onStatus', 'removeMusic', 'setBass', 'setBrowserGuard', 'setBypass', 'setOutputDevice', 'setPitch432', 'setPlaying', 'setPro', 'setProtecao', 'setStageExclusive', 'setTrackLoop', 'setVolume']);
       assert.equal(await page.evaluate(() => typeof require), 'undefined');
       assert.equal(await page.evaluate(() => typeof process), 'undefined');
     });
@@ -255,6 +255,48 @@ async function scenario(mode, action, prepare) {
       assert.equal(await page.evaluate(async () => { try { await window.bassboost.setBass(99); return false; } catch { return true; } }), true);
       assert.equal(await page.evaluate(async () => { try { await window.bassboost.getStatus({ evil: true }); return false; } catch { return true; } }), true);
       assert.equal(await page.evaluate(async () => { try { await fetch('https://example.com'); return false; } catch { return true; } }), true);
+    });
+    await check('blindagem: tela ligada com a janela, alertas de cabo e bateria, palco exclusivo e confirmação ao fechar', async () => {
+      const awake = () => app.evaluate(() => global.__qaAwake.active.size);
+      const until = async (read, wanted) => { const deadline = Date.now() + 5000; while (await read() !== wanted) { if (Date.now() > deadline) throw new Error('não chegou a ' + wanted); await page.waitForTimeout(25); } };
+      assert.equal(await awake(), 1, 'tela mantida ligada com a janela aberta');
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].minimize());
+      await until(awake, 0);
+      await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.show(); window.focus(); });
+      await until(awake, 1);
+      await waitStatus(page, s => s.power.awake);
+      // Cable: seen plugged and then gone is a persistent alert; plugging it back clears it.
+      await app.evaluate(() => { global.__qaJack = true; });
+      await waitStatus(page, s => s.cable === 'plugged');
+      await app.evaluate(() => { global.__qaJack = false; });
+      await page.waitForFunction(() => document.getElementById('alerts').textContent.includes('Cabo do P2 desconectado'), null, { timeout: 5000 });
+      await app.evaluate(() => { global.__qaJack = true; });
+      await page.waitForFunction(() => document.getElementById('alerts').hidden, null, { timeout: 5000 });
+      // Battery: a warning that can be hidden, gone once back on the charger.
+      await app.evaluate(({ powerMonitor }) => { global.__qaBattery = true; powerMonitor.emit('on-battery'); });
+      await page.waitForFunction(() => document.getElementById('alerts').textContent.includes('Notebook na bateria'), null, { timeout: 5000 });
+      await page.click('#alerts .text-button');
+      assert.equal(await page.locator('#alerts').isHidden(), true);
+      await app.evaluate(({ powerMonitor }) => { global.__qaBattery = false; powerMonitor.emit('on-ac'); });
+      await waitStatus(page, s => !s.power.onBattery);
+      // Palco exclusivo: mutes the others through the bridge, shows the header chip and restores only what it muted.
+      await page.locator('#tabHealth').click();
+      await page.click('#stageExclusiveToggle');
+      await waitStatus(page, s => s.stageExclusive);
+      assert.equal(await page.locator('#stageChip').isVisible(), true);
+      await page.click('#stageExclusiveToggle');
+      await waitStatus(page, s => !s.stageExclusive);
+      const calls = await app.evaluate(() => global.__qaBridge.exclusiveCalls.map(call => [call.mute, call.ids]));
+      assert.deepEqual([calls[0], calls.at(-1)], [[true, []], [false, ['qa-session']]]);
+      assert.equal(await page.locator('#stageChip').isHidden(), true);
+      assert.equal(await page.evaluate(() => localStorage.getItem('bassboost.palco.exclusivo')), 'false');
+      // Closing while the stage player plays asks first; "Continuar tocando" keeps the window open.
+      await page.evaluate(() => window.bassboost.setPlaying(true));
+      await app.evaluate(({ BrowserWindow }) => { global.__qaCloseResponse = 0; BrowserWindow.getAllWindows()[0].close(); });
+      await page.waitForTimeout(200);
+      assert.deepEqual(await app.evaluate(({ BrowserWindow }) => [global.__qaCloseAsks.length, BrowserWindow.getAllWindows().length]), [1, 1]);
+      await page.evaluate(() => window.bassboost.setPlaying(false));
+      await page.locator('#tabMain').click();
     });
     await check('layout mínimo 680×480 sem overflow', async () => {
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(680, 480));

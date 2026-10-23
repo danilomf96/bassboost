@@ -15,8 +15,10 @@ const configDir = path.join(data, 'config');
 fs.mkdirSync(configDir, { recursive: true });
 fs.writeFileSync(path.join(configDir, 'config.txt'), '# fixture de QA\r\nInclude: bassboost.txt\r\n');
 class FakeBridge {
-  constructor() { this.volume = 44; this.sets = []; }
-  async get() { return { volume: this.volume, muted: false, deviceId: 'qa-device' }; }
+  constructor() { this.volume = 44; this.sets = []; this.exclusiveCalls = []; global.__qaBridge = this; }
+  // global.__qaJack simulates the P2 jack sensing: true plugged, false unplugged, undefined not reported.
+  async get() { return { volume: this.volume, muted: false, deviceId: 'qa-device', jack: global.__qaJack ?? null }; }
+  async exclusive(mute, ids = []) { this.exclusiveCalls.push({ mute, ids }); return { changed: mute ? ['qa-session'] : [], restored: mute ? 0 : ids.length }; }
   async format() { return { channels: 2, sampleRate: 48000, channelMask: 3, deviceId: 'qa-device' }; }
   async set(value) { this.volume = value; this.sets.push(value); return this.get(); }
   async close() {}
@@ -35,4 +37,14 @@ audio.AudioController = class extends RealController {
 };
 global.__qaDialogs = [];
 dialog.showErrorBox = (title, message) => { global.__qaDialogs.push({ title, message }); };
+// The close question is answered by global.__qaCloseResponse (0 keeps playing, 1 closes) and recorded, never shown.
+global.__qaCloseAsks = [];
+dialog.showMessageBox = async (...args) => { global.__qaCloseAsks.push(args.at(-1).message); return { response: global.__qaCloseResponse ?? 0 }; };
+// Display-sleep blocks are recorded; global.__qaBattery simulates battery power (emit 'on-battery'/'on-ac' to notify).
+const { powerSaveBlocker } = require('electron');
+global.__qaAwake = { starts: 0, active: new Set() };
+const startBlock = powerSaveBlocker.start.bind(powerSaveBlocker), stopBlock = powerSaveBlocker.stop.bind(powerSaveBlocker);
+powerSaveBlocker.start = type => { const id = startBlock(type); global.__qaAwake.starts++; global.__qaAwake.active.add(id); return id; };
+powerSaveBlocker.stop = id => { global.__qaAwake.active.delete(id); return stopBlock(id); };
+app.whenReady().then(() => { require('electron').powerMonitor.isOnBatteryPower = () => global.__qaBattery === true; });
 require('../main');

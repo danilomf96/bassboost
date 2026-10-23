@@ -3,10 +3,13 @@
   "files": [
     "/app.js",
     "/audio-math.js",
+    "/bpm.js",
+    "/health.js",
     "/index.html",
     "/ir-dsp.js",
     "/ir-store.js",
     "/ir-worker.js",
+    "/library.js",
     "/main.js",
     "/package.json",
     "/preload.js",
@@ -17,8 +20,8 @@
     "/vst-validator.js"
   ],
   "executableBytes": 245590016,
-  "sha256": "45ffd72ee08dccc1b07043145501f718a508e0873acd98431da17a6d9d046d59",
-  "asarSha256": "8adc7924ca5075bdf7e6b1b897d790c4cd486b5fa2695480557325d823395241",
+  "sha256": "57081fabba3917f575afc16673a8137a046de00300f0f45ad53a0181861e6261",
+  "asarSha256": "e8692c4a2713a14a78ae527aa45d390371ae9f931b5484829793836dd6144fc9",
   "icon": {
     "verifiedInExecutableResources": true,
     "pngSizes": [
@@ -37,7 +40,7 @@
   ],
   "legacyPortable": {
     "path": "dist/BassBoost.exe",
-    "current": false,
+    "current": true,
     "verified": false
   }
 }
