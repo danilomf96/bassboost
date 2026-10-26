@@ -78,7 +78,7 @@ else {
       ipcMain.handle(channel, async (event, ...args) => {
         authorize(event);
         try {
-          if (closing) throw new Error('O Laquila Eventos está fechando.');
+          if (closing) throw new Error('O BassBoost está fechando.');
           await initialization;
           await action(...args);
           return { ok: true, status: controller.getStatus() };
@@ -150,7 +150,7 @@ else {
 
     window = new BrowserWindow({
       width: 820, height: 560, minWidth: 680, minHeight: 480,
-      title: 'Laquila Eventos', backgroundColor: '#101112', show: false,
+      title: 'BassBoost', backgroundColor: '#101112', show: false,
       // The page draws its own two-colour title; Windows keeps the native minimise/maximise/close buttons.
       titleBarStyle: 'hidden', titleBarOverlay: { color: '#101112', symbolColor: '#c8cbc2', height: 32 },
       icon: app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(__dirname, 'build', 'icon.ico'),
@@ -163,9 +163,9 @@ else {
     });
     window.setMenu(null);
     tray = new Tray(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(__dirname, 'build', 'icon.ico'));
-    tray.setToolTip('Laquila Eventos — clique para abrir');
+    tray.setToolTip('BassBoost — clique para abrir');
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Abrir Laquila Eventos', click: showWindow },
+      { label: 'Abrir BassBoost', click: showWindow },
       { type: 'separator' },
       { label: 'Sair', click: () => app.quit() }
     ]));
@@ -187,7 +187,7 @@ else {
     window.once('ready-to-show', () => window.show());
     window.loadFile(path.join(__dirname, 'index.html'));
   }).catch(error => {
-    dialog.showErrorBox('Laquila Eventos', `Não foi possível abrir o programa.\n${error.message}`);
+    dialog.showErrorBox('BassBoost', `Não foi possível abrir o programa.\n${error.message}`);
     app.quit();
   });
 
@@ -203,8 +203,8 @@ else {
         await initialization;
         const result = await controller.close();
         if (result.settingsError || (result.apoError && controller.apoState !== 'missing'))
-          dialog.showErrorBox('Laquila Eventos — alterações pendentes', [result.apoError, result.settingsError].filter(Boolean).join('\n') + '\nO Equalizer APO mantém a última configuração gravada com sucesso.');
-      } catch (error) { dialog.showErrorBox('Laquila Eventos', `Falha ao concluir a gravação: ${error.message}`); }
+          dialog.showErrorBox('BassBoost — alterações pendentes', [result.apoError, result.settingsError].filter(Boolean).join('\n') + '\nO Equalizer APO mantém a última configuração gravada com sucesso.');
+      } catch (error) { dialog.showErrorBox('BassBoost', `Falha ao concluir a gravação: ${error.message}`); }
       finally { quitting = true; app.quit(); }
     })();
   });

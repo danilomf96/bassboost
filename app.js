@@ -471,7 +471,7 @@
     elements.permissionButton.disabled = setupBusy || status.permissionBusy;
     elements.retryButton.disabled = setupBusy;
     elements.setupTitle.textContent = permission ? 'Libere a escrita dos filtros.' : failed ? 'Não foi possível salvar os filtros.' : 'Prepare o som do seu PC.';
-    elements.setupDescription.textContent = permission ? 'Autorize uma vez o acesso à pasta de configuração do Equalizer APO.' : failed ? 'Verifique a pasta de configuração e tente novamente. O estado anterior do APO pode continuar aplicado.' : 'O Laquila Eventos usa o Equalizer APO para aplicar o grave em todos os aplicativos do Windows.';
+    elements.setupDescription.textContent = permission ? 'Autorize uma vez o acesso à pasta de configuração do Equalizer APO.' : failed ? 'Verifique a pasta de configuração e tente novamente. O estado anterior do APO pode continuar aplicado.' : 'O BassBoost usa o Equalizer APO para aplicar o grave em todos os aplicativos do Windows.';
     elements.setupError.textContent = status.apoError;
     elements.setupError.hidden = !status.apoError;
     elements.setupFootnote.textContent = setupBusy ? 'Aguarde a verificação. Se solicitado, confirme a janela de administrador do Windows.' : 'O volume do Windows pode ser usado enquanto você configura o Equalizer APO.';
@@ -1217,7 +1217,7 @@
   if (!api) {
     elements.appShell.setAttribute('aria-busy', 'false');
     elements.statusIndicator.dataset.state = 'error';
-    elements.statusText.textContent = 'Abra pelo aplicativo Laquila Eventos';
+    elements.statusText.textContent = 'Abra pelo aplicativo BassBoost';
     notify('Use iniciar.bat ou BassBoost.exe para acessar o áudio do Windows.', 'error', true);
   } else {
     // Subscribe first so initialization cannot miss a status transition.

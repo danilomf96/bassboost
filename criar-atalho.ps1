@@ -10,7 +10,7 @@ $project = (Resolve-Path -LiteralPath $ProjectRoot).Path
 if (-not $DestinationDirectory) { $DestinationDirectory = [Environment]::GetFolderPath('Desktop') }
 if (-not $DestinationDirectory) { throw 'Nao foi possivel localizar a Area de Trabalho.' }
 $destination = (Resolve-Path -LiteralPath $DestinationDirectory).Path
-$linkPath = Join-Path $destination 'Laquila Eventos.lnk'
+$linkPath = Join-Path $destination 'BassBoost.lnk'
 $iconPath = Join-Path $project 'build\icon.ico'
 if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) { throw 'Icone ausente. Execute npm run icone.' }
 $package = Get-Content -LiteralPath (Join-Path $project 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -44,7 +44,7 @@ try {
   $shortcut.Arguments = $arguments
   $shortcut.WorkingDirectory = $project
   $shortcut.IconLocation = $iconPath + ',0'
-  $shortcut.Description = 'Laquila Eventos - player, volume e som para eventos'
+  $shortcut.Description = 'BassBoost - painel de grave, volume e som do Windows'
   $shortcut.WindowStyle = 1
   $shortcut.Save()
   [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shortcut)

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src laquila-media:; connect-src laquila-media:; object-src 'none'; base-uri 'none'; form-action 'none'" />
-    <title>Laquila Eventos</title>
+    <title>BassBoost</title>
     <link rel="stylesheet" href="styles.css" />
     <script src="pro-state.js" defer></script>
     <script src="audio-math.js" defer></script>
@@ -12,8 +12,8 @@
     <script src="app.js" defer></script>
   </head>
   <body>
-    <div class="window-titlebar" aria-hidden="true"><span class="titlebar-icon"><svg viewBox="0 0 28 28" fill="none"><path d="M4 12v4m5-8v12m5-16v20m5-16v12m5-8v4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg></span><span>Laquila <span class="titlebar-accent">Eventos</span></span></div>
-    <main class="app-shell" id="appShell" aria-label="Painel de áudio Laquila Eventos" aria-busy="true">
+    <div class="window-titlebar" aria-hidden="true"><span class="titlebar-icon"><svg viewBox="0 0 28 28" fill="none"><path d="M4 12v4m5-8v12m5-16v20m5-16v12m5-8v4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg></span><span>Bass<span class="titlebar-accent">Boost</span></span></div>
+    <main class="app-shell" id="appShell" aria-label="Painel de áudio BassBoost" aria-busy="true">
       <header class="app-header">
         <div class="system-status">
           <div class="status-row">
@@ -203,19 +203,19 @@
       <section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="setupTitle" aria-describedby="setupDescription" tabindex="-1">
         <div class="setup-eyebrow"><span class="setup-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-6 6v4m0-4a6 6 0 0 1-6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg></span>CONFIGURAÇÃO DO SISTEMA</div>
         <h2 id="setupTitle">Prepare o som do seu PC.</h2>
-        <p id="setupDescription" class="setup-description">O Laquila Eventos usa o Equalizer APO para aplicar o grave em todos os aplicativos do Windows.</p>
+        <p id="setupDescription" class="setup-description">O BassBoost usa o Equalizer APO para aplicar o grave em todos os aplicativos do Windows.</p>
 
         <div id="setupMissing">
           <ol class="setup-steps">
             <li><span class="step-number" aria-hidden="true">01</span><div><strong>Instale o Equalizer APO</strong><p>Se já estiver instalado, verifique se a pasta de configuração está disponível.</p></div></li>
             <li><span class="step-number" aria-hidden="true">02</span><div><strong>Selecione sua saída de áudio</strong><p>No Device Selector (ou Configurator) do Equalizer APO, marque seus alto-falantes ou fones e reinicie o Windows.</p></div></li>
-            <li><span class="step-number" aria-hidden="true">03</span><div><strong>Volte para o Laquila Eventos</strong><p>Verifique novamente para liberar o grave e o boost de volume.</p></div></li>
+            <li><span class="step-number" aria-hidden="true">03</span><div><strong>Volte para o BassBoost</strong><p>Verifique novamente para liberar o grave e o boost de volume.</p></div></li>
           </ol>
         </div>
 
         <div id="setupPermission" class="permission-panel" hidden>
           <div class="permission-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m12 3 8 3v5c0 4.5-3.3 7.7-8 10-4.7-2.3-8-5.5-8-10V6l8-3Z" stroke="currentColor" stroke-width="1.5" /><path d="M12 8v5m0 3h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></div>
-          <div><strong>Permita salvar os filtros de áudio</strong><p>O Windows vai pedir autorização de administrador para liberar a escrita na pasta de configuração do Equalizer APO. Depois disso, o Laquila Eventos funciona sem administrador.</p><p class="permission-note">O conteúdo existente de config.txt será preservado, com uma cópia de segurança antes da alteração.</p></div>
+          <div><strong>Permita salvar os filtros de áudio</strong><p>O Windows vai pedir autorização de administrador para liberar a escrita na pasta de configuração do Equalizer APO. Depois disso, o BassBoost funciona sem administrador.</p><p class="permission-note">O conteúdo existente de config.txt será preservado, com uma cópia de segurança antes da alteração.</p></div>
         </div>
 
         <p id="setupError" class="setup-error" role="alert" hidden></p>

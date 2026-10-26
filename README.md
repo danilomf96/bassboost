@@ -1,6 +1,6 @@
-# Laquila Eventos (antigo BassBoost)
+# BassBoost
 
-O aplicativo foi renomeado para **Laquila Eventos**: título da janela, cabeçalho, bandeja e mensagens. Arquivos, `BassBoost.exe`, atalho `.lnk`, pasta de preferências e identificador interno continuam com o nome antigo, para não perder ajustes nem atalhos fixados.
+Painel de grave, volume e som para todo o áudio do Windows, via Equalizer APO. (Por um período o app se chamou "Laquila Eventos"; o nome voltou a ser BassBoost.)
 
 ## Edição profissional
 

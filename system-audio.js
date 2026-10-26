@@ -129,7 +129,7 @@ class WindowsVolumeBridge {
   }
   async request(command, value) {
     await this.start();
-    if (this.closed) throw new Error('Controle de volume desconectado. Reabra o Laquila Eventos.');
+    if (this.closed) throw new Error('Controle de volume desconectado. Reabra o BassBoost.');
     return new Promise((resolve, reject) => {
       const id = ++this.sequence;
       const timer = setTimeout(() => this.fail(new Error('O dispositivo de áudio não respondeu a tempo.')), 8000);
@@ -236,7 +236,7 @@ class ApoConfig {
   }
   async inspectInclude() {
     const original = await fs.readFile(path.join(this.configDir, 'config.txt'));
-    if (includeSuffix(original)) throw new Error('Include: bassboost.txt ausente. Adicione essa linha manualmente ao config.txt; o Laquila Eventos não altera mais esse arquivo.');
+    if (includeSuffix(original)) throw new Error('Include: bassboost.txt ausente. Adicione essa linha manualmente ao config.txt; o BassBoost não altera mais esse arquivo.');
     this.otherFilters = disableStockDemo(original).state !== 'clean';
     return false;
   }
@@ -671,7 +671,7 @@ class AudioController extends EventEmitter {
       this.appliedRevision = revision;
       this.apoState = 'ready';
       if (this.apo.otherFilters && !this.startupNotice)
-        this.startupNotice = 'O config.txt do Equalizer APO tem outros filtros ativos. Eles se somam ao Laquila Eventos, e o BYPASS desliga só os filtros do Laquila Eventos.';
+        this.startupNotice = 'O config.txt do Equalizer APO tem outros filtros ativos. Eles se somam ao BassBoost, e o BYPASS desliga só os filtros do BassBoost.';
       if (this.revision !== revision) await this.enqueueFilters();
     } catch (error) {
       this.apoState = isPermissionError(error) ? 'permission' : 'error';
