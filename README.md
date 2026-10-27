@@ -23,13 +23,27 @@ O status ativo confirma a gravação dos filtros, não uma medição do som. O A
 
 **Microfone:** a documentação do APO inclui `capture` no escopo padrão. Portanto, sem escopo de dispositivo/estágio, o Include pode afetar um microfone que também tenha o APO habilitado. Isso é um risco identificado pela documentação, ainda não verificado por captura ou Benchmark nesta edição. Nenhuma alteração automática de `Stage` ou `Device` foi feita.
 
+## Perfis
+
+O seletor **Perfil**, à esquerda do cabeçalho, decide o que o programa usa. A escolha fica em `profile.json`, na pasta de preferências.
+
+- **Player:** não usa o Equalizer APO. O programa nem o procura nem grava filtros. Ficam o volume do Windows, os fades, o Apresentador, o player e a Saúde do PC. Somem as abas Equalização, Canais, Ambientes e 432 Hz, o knob GRAVE, o BYPASS, a Proteção e a curva de resposta, e a janela de configuração nunca abre. Ao entrar no Player, o programa grava uma vez o arquivo do APO com os filtros desligados (`Preamp: 0 dB`), para o som não ficar com um grave que o perfil já não consegue mudar. Os ajustes salvos não são apagados. Se essa gravação falhar, o aviso aparece e o perfil vale mesmo assim.
+- **Eventos:** usa o APO quando ele está pronto, e então mostra tudo. Sem o APO, esconde o que depende dele e **não abre a configuração sozinho**: o botão **Configurar Equalizer APO** fica no cabeçalho.
+- **Pro (padrão):** tudo, como antes. Sem o APO pronto, a configuração abre ao iniciar.
+
+Sair do Player verifica o APO de novo e reaplica os ajustes salvos. Trocar para o Pro sem o APO pronto abre a configuração. Se a aba aberta deixar de existir no novo perfil, o programa volta ao Painel.
+
+## Modo mini
+
+O botão **Mini** do player (ou a tecla **M**) reduz a janela para 560 × 210 px, sempre no topo, só com título, anterior/tocar/próxima, barra de progresso, volume do player e os botões FADE IN, FADE OUT e APRESENTADOR, com as durações já escolhidas. **Expandir** (ou **M**) volta ao tamanho e à aba de antes, também se a janela estava maximizada. Se o programa for fechado em mini, abre em mini.
+
 ## Knobs e atalhos
 
 - **Arraste em círculo:** o ponteiro acompanha o ângulo relativo ao ponto segurado. Clicar não salta o valor. O arrasto vertical deixou de ser o padrão; à direita do centro, subir reduz o valor; à esquerda, subir aumenta.
 - Segure **Shift** para um quarto da sensibilidade e para desativar o encaixe do volume em 100%. Sem Shift, a faixa 98–102% encaixa em 100%.
 - Roda do mouse, setas e `Home`/`End` continuam disponíveis. Duplo clique restaura grave +6 dB ou o volume lido na abertura.
 - **GRAVE:** 0 a +18 dB, passo 0,5. **VOLUME:** 0–100% controla o Windows; 100–200% mantém o Windows em 100% e acrescenta 0 a +10 dB.
-- Com a janela focada, `B` alterna BYPASS e `R` restaura o grave. `↑`/`↓` fora dos knobs mudam o volume em 5 pontos. Campos de entrada não acionam esses atalhos.
+- Com a janela focada, `B` alterna BYPASS, `R` restaura o grave e `M` alterna o modo mini. `↑`/`↓` fora dos knobs mudam o volume em 5 pontos. Campos de entrada não acionam esses atalhos.
 - **BYPASS global** remove todos os efeitos próprios do BassBoost: grave, EQ profissional, preamp extra, canais, ambiente e qualquer inclusão de pitch. O volume mestre continua funcionando.
 
 ## Fade in e fade out
@@ -176,6 +190,7 @@ src/renderer/                        interface em pt-BR
   js/core.js                          DOM, ponte com o main, mensagens e alertas (window.Laquila)
   js/loop-engine.js                    motor de loop em Web Audio
   js/health.js                         Saúde do PC, chip de RAM e Palco exclusivo
+  js/profile.js                        perfis (Player, Eventos, Pro) e modo mini
   js/app.js                            knobs, EQ, canais, ambientes e player (a dividir nos decks)
 build/icon.ico                       sete imagens PNG, 16 a 256 px
 scripts/                             gerar-icone, build, install-electron e criar-atalho.ps1

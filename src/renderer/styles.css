@@ -492,3 +492,17 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 /* Small numbers use the UI font with fixed-width digits: Consolas' slashed zero reads as 8 at 9–10 px (0:00 looked like 8:88). */
 .ram-chip, .knob-endpoint, .player-volume output, .time, .track-number, .loop-info { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+
+/* Perfis: sem o Equalizer APO pronto (Player, ou Eventos sem APO) some o que depende dele e o grid perde a linha da curva. */
+.profile-field { display: flex; align-items: center; gap: 6px; margin-right: auto; color: #aab29f; font-size: 10px; }
+.profile-field select { height: 24px; font-size: 11px; }
+.app-shell[data-apo-ui="off"] { grid-template-rows: 24px 30px minmax(180px, 1fr) 40px; }
+.app-shell[data-apo-ui="off"] :is(#bassModule, .response-panel, #bypassButton, .toolbar .protection-control, .persistence-info) { display: none; }
+.app-shell[data-apo-ui="off"] .control-panel { grid-template-columns: 1fr; }
+.app-shell[data-apo-ui="off"] .control-panel::before { display: none; }
+@media (max-height: 490px) { .app-shell[data-apo-ui="off"] { grid-template-rows: 22px 28px minmax(170px, 1fr) 34px; } }
+
+/* Modo mini: só o título, o transporte, a barra de progresso e os fades. Vem depois da regra dos perfis, que tem a mesma força. */
+.app-shell.is-mini { grid-template-rows: minmax(0, 1fr) 40px; padding-top: 8px; }
+.app-shell.is-mini :is(.app-header, .panel-tabs, .response-panel, .loop-row, .spectrum, .output-row, .cue-bar, .track-list, .player-panel > .panel-footline, #bypassButton, .toolbar .protection-control, .persistence-info, .fade-control select) { display: none; }
+.app-shell.is-mini .fade-button { border-right: 1px solid #44443d; border-radius: var(--radius-button); }

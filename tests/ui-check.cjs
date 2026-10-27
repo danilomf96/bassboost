@@ -81,14 +81,14 @@ async function scenario(mode, action, prepare) {
   await fs.mkdir(artifacts, { recursive: true });
   await scenario('ready', async ({ app, page, dir }) => {
     await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
-    await check('janela 820×560, mínimo 680×480, isolamento e vinte e um métodos públicos validados', async () => {
+    await check('janela 820×560, mínimo 680×480, isolamento e vinte e três métodos públicos validados', async () => {
       const config = await app.evaluate(({ BrowserWindow }) => {
         const window = BrowserWindow.getAllWindows()[0];
         const prefs = window.webContents.getLastWebPreferences();
         return { size: window.getSize(), min: window.getMinimumSize(), isolated: prefs.contextIsolation, node: prefs.nodeIntegration, sandbox: prefs.sandbox };
       });
       assert.deepEqual(config, { size: [820, 560], min: [680, 480], isolated: true, node: false, sandbox: true });
-      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['addMusic', 'concederPermissao', 'fade', 'getAudio', 'getHealth', 'getStatus', 'listMusic', 'onStatus', 'removeMusic', 'setBass', 'setBrowserGuard', 'setBypass', 'setOutputDevice', 'setPitch432', 'setPlaying', 'setPro', 'setProtecao', 'setStageExclusive', 'setTrackAnalysis', 'setTrackLoop', 'setVolume']);
+      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['addMusic', 'concederPermissao', 'fade', 'getAudio', 'getHealth', 'getStatus', 'listMusic', 'onStatus', 'removeMusic', 'setBass', 'setBrowserGuard', 'setBypass', 'setMiniMode', 'setOutputDevice', 'setPitch432', 'setPlaying', 'setPro', 'setProfile', 'setProtecao', 'setStageExclusive', 'setTrackAnalysis', 'setTrackLoop', 'setVolume']);
       assert.equal(await page.evaluate(() => typeof require), 'undefined');
       assert.equal(await page.evaluate(() => typeof process), 'undefined');
     });
@@ -546,6 +546,120 @@ async function scenario(mode, action, prepare) {
       assert.equal(await app.evaluate(() => global.__qaController.apo.include), undefined);
     });
   });
+  // Perfis e modo mini. O perfil inicial é gravado no profile.json da pasta de preferências isolada do teste.
+  const withProfile = profile => async dir => {
+    await fs.mkdir(path.join(dir, 'userData'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'userData', 'profile.json'), JSON.stringify({ profile }));
+  };
+  const PLAYER_LABEL = 'Perfil Player · sem efeitos no sistema';
+  const visible = (page, id) => page.locator('#' + id).isVisible();
+  const noScrollOverflow = async page => {
+    const size = await page.evaluate(() => ({ height: innerHeight, width: innerWidth, scrollHeight: document.documentElement.scrollHeight, scrollWidth: document.documentElement.scrollWidth }));
+    assert.ok(size.scrollHeight <= size.height + 1 && size.scrollWidth <= size.width + 1, JSON.stringify(size));
+  };
+  await scenario('ready', async ({ app, page, dir }) => {
+    await page.waitForFunction(label => document.getElementById('statusText').textContent === label, PLAYER_LABEL);
+    await check('perfil Player: sem APO, sem overlay, sem abas nem controles do APO', async () => {
+      assert.equal(await page.locator('#profileSelect').inputValue(), 'player');
+      assert.equal(await visible(page, 'setupOverlay'), false);
+      assert.equal(await visible(page, 'setupButton'), false);
+      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'bassKnob', 'bypassButton', 'protectionToggle', 'responseCanvas']) assert.equal(await visible(page, id), false, id);
+      for (const id of ['tabMain', 'tabPlayer', 'tabHealth', 'volumeKnob', 'fadeInButton', 'fadeOutButton', 'presenterButton']) assert.equal(await visible(page, id), true, id);
+      assert.equal(await app.evaluate(() => global.__qaController.getStatus().apoState), 'disabled');
+      await assert.rejects(fs.access(path.join(dir, 'config', 'bassboost.txt')), { code: 'ENOENT' }, 'o Player não grava nada no APO');
+      await noScrollOverflow(page);
+      await page.screenshot({ path: path.join(artifacts, 'perfil-player-820x560.png') });
+    });
+    await check('perfil Player: o volume e os fades continuam funcionando', async () => {
+      assert.equal(await page.locator('#fadeOutButton').isDisabled(), false);
+      await page.locator('#volumeKnob').focus();
+      await page.keyboard.press('ArrowUp');
+      const sets = () => app.evaluate(() => global.__qaBridge.sets.length);
+      for (let i = 0; i < 40 && !(await sets()); i++) await page.waitForTimeout(50);
+      assert.ok(await sets() > 0, 'o volume do Windows mudou');
+    });
+    await check('perfil Player: as abas Player e Saúde do PC mantêm lista, loop, troca suave e blindagem', async () => {
+      await page.locator('#tabPlayer').click();
+      for (const id of ['trackList', 'addMusicButton', 'stageOutput', 'cueOutput', 'loopRow', 'smoothToggle', 'autoNextToggle']) assert.equal(await visible(page, id), true, id);
+      await page.locator('#tabHealth').click();
+      for (const id of ['browserGuardToggle', 'stageExclusiveToggle']) assert.equal(await visible(page, id), true, id);
+      await page.locator('#tabMain').click();
+    });
+    await check('trocar de perfil: Pro grava os filtros, Player os desliga e Eventos os reaplica', async () => {
+      const file = path.join(dir, 'config', 'bassboost.txt');
+      await page.locator('#profileSelect').selectOption('pro');
+      await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
+      assert.match(await fs.readFile(file, 'utf8'), /Filter/);
+      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'bassKnob', 'bypassButton', 'responseCanvas']) assert.equal(await visible(page, id), true, id);
+      await page.locator('#profileSelect').selectOption('player');
+      await page.waitForFunction(label => document.getElementById('statusText').textContent === label, PLAYER_LABEL);
+      assert.doesNotMatch(await fs.readFile(file, 'utf8'), /Filter/);
+      assert.equal(await visible(page, 'tabEq'), false);
+      await page.locator('#profileSelect').selectOption('eventos');
+      await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
+      assert.match(await fs.readFile(file, 'utf8'), /Filter/);
+      assert.equal(await visible(page, 'tabEq'), true, 'Eventos com o APO pronto mostra tudo');
+      assert.equal(await visible(page, 'setupOverlay'), false);
+      assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, 'userData', 'profile.json'), 'utf8')), { profile: 'eventos' });
+    });
+    await check('perfil que esconde a aba aberta volta ao Painel', async () => {
+      await page.locator('#tabEq').click();
+      assert.equal(await visible(page, 'eqPanel'), true);
+      await page.locator('#profileSelect').selectOption('player');
+      await page.waitForFunction(label => document.getElementById('statusText').textContent === label, PLAYER_LABEL);
+      assert.equal(await visible(page, 'eqPanel'), false);
+      assert.equal(await visible(page, 'controlsPanel'), true);
+      assert.equal(await page.locator('#tabMain').getAttribute('aria-selected'), 'true');
+    });
+    await check('modo mini: janela pequena, só player e fades, atalho M e volta ao tamanho anterior', async () => {
+      await page.evaluate(() => document.activeElement?.blur());
+      const sizes = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return { size: w.getSize(), min: w.getMinimumSize(), top: w.isAlwaysOnTop() }; });
+      await page.keyboard.press('m');
+      await page.waitForFunction(() => document.getElementById('appShell').classList.contains('is-mini'));
+      for (let i = 0; i < 40 && (await sizes()).size[0] !== 560; i++) await page.waitForTimeout(50);
+      assert.deepEqual(await sizes(), { size: [560, 210], min: [460, 200], top: true });
+      for (const id of ['playButton', 'prevButton', 'nextButton', 'seekBar', 'nowTitle', 'fadeInButton', 'fadeOutButton', 'presenterButton', 'miniToggle'])
+        assert.equal(await visible(page, id), true, id);
+      for (const id of ['mainTabs', 'trackList', 'loopRow', 'spectrumCanvas', 'stageOutput', 'bypassButton', 'profileSelect']) assert.equal(await visible(page, id), false, id);
+      assert.equal(await page.locator('#miniToggle').textContent(), 'Expandir');
+      await noScrollOverflow(page);
+      const box = await page.locator('#presenterButton').boundingBox();
+      assert.ok(box && box.x >= 0 && box.x + box.width <= 560, `APRESENTADOR dentro da janela mini: ${JSON.stringify(box)}`);
+      await page.screenshot({ path: path.join(artifacts, 'mini-560x210.png') });
+      await page.locator('#miniToggle').click();
+      await page.waitForFunction(() => !document.getElementById('appShell').classList.contains('is-mini'));
+      for (let i = 0; i < 40 && (await sizes()).size[0] !== 820; i++) await page.waitForTimeout(50);
+      const back = await sizes();
+      assert.deepEqual({ size: back.size, min: back.min, top: back.top }, { size: [820, 560], min: [680, 480], top: false });
+      assert.equal(await visible(page, 'mainTabs'), true);
+      assert.equal(await page.locator('#tabMain').getAttribute('aria-selected'), 'true', 'volta à aba em que estava');
+    });
+  }, withProfile('player'));
+  await scenario('missing', async ({ page }) => {
+    await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Equalizer APO não encontrado');
+    await check('perfil Eventos sem o APO: nunca abre a preparação sozinho, mas o botão continua disponível', async () => {
+      assert.equal(await visible(page, 'setupOverlay'), false);
+      assert.equal(await visible(page, 'setupButton'), true);
+      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'bassKnob', 'responseCanvas']) assert.equal(await visible(page, id), false, id);
+      assert.equal(await visible(page, 'volumeKnob'), true);
+      await noScrollOverflow(page);
+      await page.screenshot({ path: path.join(artifacts, 'perfil-eventos-sem-apo-820x560.png') });
+      await page.locator('#setupButton').click();
+      await page.locator('#setupOverlay').waitFor({ state: 'visible' });
+      await page.keyboard.press('Escape');
+      await page.locator('#setupOverlay').waitFor({ state: 'hidden' });
+    });
+    await check('de Eventos para Pro sem o APO a preparação abre; do Pro para Player ela fecha e some', async () => {
+      await page.locator('#profileSelect').selectOption('pro');
+      await page.locator('#setupOverlay').waitFor({ state: 'visible' });
+      await page.keyboard.press('Escape');
+      await page.locator('#setupOverlay').waitFor({ state: 'hidden' });
+      await page.locator('#profileSelect').selectOption('player');
+      await page.waitForFunction(label => document.getElementById('statusText').textContent === label, PLAYER_LABEL);
+      assert.equal(await visible(page, 'setupButton'), false);
+      assert.equal(await visible(page, 'setupOverlay'), false);
+    });
+  }, withProfile('eventos'));
   await fs.writeFile(path.join(artifacts, 'ui-results.json'), JSON.stringify({ date: '2026-10-21', platform: process.platform, electron: require('electron/package.json').version, checks }, null, 2));
   console.log(`${checks.length} verificações de interface aprovadas. Evidências: qa-artifacts/`);
 })().catch(async error => {

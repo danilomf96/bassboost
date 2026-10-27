@@ -22,7 +22,7 @@ let awake = null; // powerSaveBlocker id while the window is on screen
 const sameURL = (a, b) => a.toLowerCase() === b.toLowerCase();
 const root = path.join(__dirname, '..', '..');
 const pageURL = pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
-const allowedFiles = ['renderer/index.html', 'renderer/styles.css', 'renderer/js/core.js', 'renderer/js/loop-engine.js', 'renderer/js/health.js', 'renderer/js/app.js', 'shared/pro-state.js', 'shared/audio-math.js', 'shared/bpm.js', 'shared/analysis.js'].map(file => pathToFileURL(path.join(__dirname, '..', file)).href);
+const allowedFiles = ['renderer/index.html', 'renderer/styles.css', 'renderer/js/core.js', 'renderer/js/loop-engine.js', 'renderer/js/health.js', 'renderer/js/profile.js', 'renderer/js/app.js', 'shared/pro-state.js', 'shared/audio-math.js', 'shared/bpm.js', 'shared/analysis.js'].map(file => pathToFileURL(path.join(__dirname, '..', file)).href);
 
 // Music plays from laquila-media://track/<id>. Only files the user added to the playlist can be served.
 const MEDIA_PREFIX = 'laquila-media://track/';
@@ -33,6 +33,31 @@ function showWindow() {
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
+}
+// Modo mini: a janela encolhe para o player e os fades e fica sempre no topo, para o operador ver a música com outro programa aberto.
+const WINDOW_SIZE = { width: 820, height: 560, minWidth: 680, minHeight: 480 };
+const MINI_SIZE = { width: 560, height: 210, minWidth: 460, minHeight: 200 };
+let mini = false;
+let beforeMini = null;
+function setMini(on) {
+  if (typeof on !== 'boolean') throw new Error('Solicitação inválida.');
+  if (on === mini || !window || window.isDestroyed()) return mini;
+  if (on) {
+    beforeMini = { bounds: window.getNormalBounds(), maximized: window.isMaximized() };
+    if (beforeMini.maximized) window.unmaximize();
+    window.setMinimumSize(MINI_SIZE.minWidth, MINI_SIZE.minHeight);
+    window.setSize(MINI_SIZE.width, MINI_SIZE.height);
+    window.setAlwaysOnTop(true);
+  } else {
+    window.setAlwaysOnTop(false);
+    window.setMinimumSize(WINDOW_SIZE.minWidth, WINDOW_SIZE.minHeight);
+    if (beforeMini) window.setBounds(beforeMini.bounds);
+    else window.setSize(WINDOW_SIZE.width, WINDOW_SIZE.height);
+    if (beforeMini?.maximized) window.maximize();
+    beforeMini = null;
+  }
+  mini = on;
+  return mini;
 }
 // Closing stops the music on the stage: while the player plays, X and Sair ask first. One question at a time.
 function confirmClose() {
@@ -136,6 +161,8 @@ else {
       await library.setAnalysis(args[0], args[1]);
       return { tracks: await library.list() };
     });
+    handle('bassboost:setProfile', singleArgument(value => controller.setProfile(value)));
+    handleData('bassboost:setMiniMode', singleArgument(value => ({ mini: setMini(value) })));
     handle('bassboost:setBrowserGuard', singleArgument(value => controller.setBrowserGuard(value)));
     handle('bassboost:setStageExclusive', singleArgument(value => controller.setStageExclusive(value)));
     handleData('bassboost:setPlaying', singleArgument(value => {
@@ -172,7 +199,7 @@ else {
     });
 
     window = new BrowserWindow({
-      width: 820, height: 560, minWidth: 680, minHeight: 480,
+      ...WINDOW_SIZE,
       title: 'Laquila Eventos', backgroundColor: '#101112', show: false,
       // The page draws its own two-colour title; Windows keeps the native minimise/maximise/close buttons.
       titleBarStyle: 'hidden', titleBarOverlay: { color: '#101112', symbolColor: '#c8cbc2', height: 32 },

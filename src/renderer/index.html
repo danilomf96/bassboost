@@ -13,12 +13,16 @@
     <script src="js/core.js" defer></script>
     <script src="js/loop-engine.js" defer></script>
     <script src="js/health.js" defer></script>
+    <script src="js/profile.js" defer></script>
     <script src="js/app.js" defer></script>
   </head>
   <body>
     <div class="window-titlebar" aria-hidden="true"><span class="titlebar-icon"><svg viewBox="0 0 28 28" fill="none"><path d="M4 12v4m5-8v12m5-16v20m5-16v12m5-8v4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg></span><span>Laquila <span class="titlebar-accent">Eventos</span></span></div>
     <main class="app-shell" id="appShell" aria-label="Painel de áudio Laquila Eventos" aria-busy="true">
       <header class="app-header">
+        <label class="profile-field" title="Player: só o player e o volume, sem o Equalizer APO. Eventos: usa o APO se ele estiver pronto, sem pedir configuração. Pro: tudo, como antes.">Perfil
+          <select id="profileSelect"><option value="player">Player</option><option value="eventos">Eventos</option><option value="pro" selected>Pro</option></select>
+        </label>
         <div class="system-status">
           <div class="status-row">
             <button id="ramChip" type="button" class="ram-chip" data-level="ok" title="Memória RAM em uso. Clique para abrir Saúde do PC.">RAM <output id="ramValue">—</output></button>
@@ -81,7 +85,7 @@
 
       <section id="playerPanel" class="advanced-panel scroll-panel player-panel" role="tabpanel" tabindex="0" aria-labelledby="tabPlayer" hidden>
         <div class="now-playing">
-          <div class="now-top"><p id="nowTitle" class="now-title">Nenhuma música tocando</p><label class="player-volume">Volume <input id="playerVolume" type="range" min="0" max="100" step="1" value="100" /><output id="playerVolumeValue" for="playerVolume">100%</output></label></div>
+          <div class="now-top"><p id="nowTitle" class="now-title">Nenhuma música tocando</p><label class="player-volume">Volume <input id="playerVolume" type="range" min="0" max="100" step="1" value="100" /><output id="playerVolumeValue" for="playerVolume">100%</output></label><button id="miniToggle" type="button" class="compact-button" aria-pressed="false" title="Janela pequena só com o player e os fades (M)">Mini</button></div>
           <div class="player-line">
             <div class="transport">
               <button id="prevButton" type="button" class="transport-button" aria-label="Música anterior" title="Anterior" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg></button>

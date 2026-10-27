@@ -15,6 +15,8 @@ const { IRStore } = require('./ir-store');
 const { inspectPlugins } = require('./vst-validator');
 const runFile = promisify(execFile);
 const DEFAULTS = Object.freeze({ bass: 6, boostDb: 0, bypass: false, protecao: true });
+// Perfis: 'player' não usa o Equalizer APO (nem lê, nem grava filtros), 'eventos' usa o APO se existir e 'pro' é a edição completa.
+const PROFILES = Object.freeze(['player', 'eventos', 'pro']);
 const windowsDirectory = process.env.SystemRoot || 'C:\\Windows';
 const powershell = path.join(windowsDirectory, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const isPermissionError = error => ['EACCES', 'EPERM'].includes(error.code);
@@ -332,6 +334,8 @@ class AudioController extends EventEmitter {
     this.settingsFile = path.join(userData, 'settings.json');
     this.proFile = path.join(userData, 'pro.json');
     this.outputFile = path.join(userData, 'output.json'); // settings.json keeps only the four legacy keys
+    this.profileFile = path.join(userData, 'profile.json');
+    this.profile = 'pro';
     this.bridge = bridge;
     this.apo = apo;
     this.settings = { ...DEFAULTS };
@@ -383,6 +387,10 @@ class AudioController extends EventEmitter {
     this.pro.pitch432 = { microphone: false, output: false };
     try { this.outputDevice = validateOutputDevice(JSON.parse(await fs.readFile(this.outputFile, 'utf8')).device); }
     catch (error) { if (error.code !== 'ENOENT') this.settingsError = 'Não foi possível ler a saída do palco; o volume segue o padrão do Windows.'; }
+    try {
+      const saved = JSON.parse(await fs.readFile(this.profileFile, 'utf8')).profile;
+      if (PROFILES.includes(saved)) this.profile = saved;
+    } catch (error) { if (error.code !== 'ENOENT') this.settingsError = 'Não foi possível ler o perfil; o perfil Pro foi mantido.'; }
     // The first reading already targets the stage output, so its boost is not dropped by a device switch at start-up.
     this.bridge.device = this.outputDevice;
     await this.pollVolume(true);
@@ -397,7 +405,7 @@ class AudioController extends EventEmitter {
     const roomGain = this.apo.audioContext?.ambienteGanhoDb || 0;
     return {
       ...this.settings,
-      apoState: this.apoState, apoFound: Boolean(this.apo.configDir), apoError: this.apoError,
+      profile: this.profile, apoState: this.apoState, apoFound: Boolean(this.apo.configDir), apoError: this.apoError,
       configDir: this.apo.configDir, volumeError: this.volumeError, settingsError: this.settingsError, cleanupError: this.apo.cleanupError || '',
       windowsVolume: this.windowsVolume, initialVolume: this.initialVolume,
       volume: this.windowsVolume === null ? null : (this.windowsVolume >= 99.95 && effectiveBoost > 0 ? 100 + effectiveBoost * 10 : Math.round(this.windowsVolume)),
@@ -422,6 +430,7 @@ class AudioController extends EventEmitter {
     if (signature !== this.lastStatusSignature) { this.lastStatusSignature = signature; this.emit('status', status); }
   }
   requireEffect() {
+    if (this.apoState === 'disabled') throw new Error('O perfil Player não usa o Equalizer APO. Troque o perfil para ajustar os filtros.');
     if (this.apoState !== 'ready') throw new Error('Configure o Equalizer APO antes de ajustar os filtros.');
   }
   setBass(value) { this.requireEffect(); this.settings.bass = validateNumber(value, 0, 18, 0.5, 'Grave'); this.changed(); return this.getStatus(); }
@@ -762,6 +771,7 @@ class AudioController extends EventEmitter {
     clearTimeout(this.filterTimer);
     this.filterTimer = null;
     await this.writeQueue;
+    if (this.profile === 'player') { this.apoState = 'disabled'; this.apoError = ''; this.notify(); return this.getStatus(); } // never touches the APO
     this.apoState = 'checking';
     this.apoError = '';
     this.notify();
@@ -781,6 +791,29 @@ class AudioController extends EventEmitter {
       this.apoState = isPermissionError(error) ? 'permission' : 'error';
       this.apoError = `Não foi possível preparar o Equalizer APO: ${error.message}`;
     } finally { this.notify(); }
+    return this.getStatus();
+  }
+  // Changing the profile is remembered. Entering Player writes the APO config once with the filters off (the saved settings stay
+  // as they were), so the sound does not keep a boost the Player profile can no longer change; leaving it checks the APO again.
+  async setProfile(value) {
+    if (typeof value !== 'string' || !PROFILES.includes(value)) throw new Error('Perfil inválido.');
+    if (value === this.profile) return this.getStatus();
+    await this.checkPromise;
+    let releaseError = '';
+    if (value === 'player') {
+      clearTimeout(this.filterTimer);
+      this.filterTimer = null;
+      await this.writeQueue;
+      if (this.apoState === 'ready' && this.apo.configDir) {
+        try { await this.apo.write({ ...this.settings, bypass: true }, proState.cleanPro(this.pro)); }
+        catch (error) { releaseError = `Não foi possível desligar os efeitos do Equalizer APO: ${error.message}`; }
+      }
+    }
+    this.profile = value;
+    try { await atomicWrite(this.profileFile, JSON.stringify({ profile: value }, null, 2) + '\n'); }
+    catch (error) { this.settingsError = `Não foi possível salvar o perfil: ${error.message}`; }
+    await this.recheck();
+    if (releaseError) { this.apoError = releaseError; this.notify(); }
     return this.getStatus();
   }
   grantPermission() {
@@ -819,4 +852,4 @@ class AudioController extends EventEmitter {
 
 function settingsBypassGain(settings, gain) { return settings.bypass ? 0 : Math.max(0,gain); }
 
-module.exports = { AudioController, WindowsVolumeBridge, ApoConfig, atomicWrite, configText, includeSuffix, disableStockDemo, cleanSettings, validateNumber, validateBoolean, DEFAULTS, BRIDGE_LOADER };
+module.exports = { AudioController, WindowsVolumeBridge, ApoConfig, atomicWrite, configText, includeSuffix, disableStockDemo, cleanSettings, validateNumber, validateBoolean, DEFAULTS, PROFILES, BRIDGE_LOADER };

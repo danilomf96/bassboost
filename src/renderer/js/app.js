@@ -20,6 +20,7 @@
   let drawing = false;
   L.update = update;
   L.getStatus = () => status;
+  L.openSetup = openSetup;
 
   function viewState() {
     const view = { ...status, pro: { ...proState.defaults(), ...status?.pro } };
@@ -40,12 +41,14 @@
       notifiedError = error;
       notify(error, 'error', Boolean(error));
     }
+    // Só o perfil Pro abre a preparação do APO sozinho; no Player e no Eventos ela fica no botão "Configurar Equalizer APO".
+    const nag = status.profile === 'pro';
     if (!setupShown) {
       setupShown = true;
-      if (status.apoState !== 'ready') openSetup();
+      if (status.apoState !== 'ready') { if (nag) openSetup(); }
       else if (status.startupNotice) notify(status.startupNotice, 'info');
-    } else if (status.apoState !== lastApoState && ['permission', 'error'].includes(status.apoState)) openSetup();
-    if (status.apoState === 'ready' && !elements.setupOverlay.hidden) closeSetup();
+    } else if (nag && status.apoState !== lastApoState && ['permission', 'error'].includes(status.apoState)) openSetup();
+    if (['ready', 'disabled'].includes(status.apoState) && !elements.setupOverlay.hidden) closeSetup();
     lastApoState = status.apoState;
   }
   function slider(element, value, max, enabled, text) {
@@ -62,6 +65,7 @@
     if (!status) return;
     const view = viewState();
     const ready = view.apoState === 'ready';
+    L.profilePanel.apply(view);
     const applying = view.pending || optimistic.size > 0 || optimisticPro.size > 0;
     elements.appShell.setAttribute('aria-busy', String(view.apoState === 'checking'));
     elements.appShell.classList.toggle('is-bypassed', view.bypass);
@@ -76,11 +80,11 @@
     elements.volumeHint.textContent = !view.volumeAvailable ? 'Saída de áudio indisponível' : view.outputFallback ? 'Palco não encontrado · controlando o padrão do Windows' : view.muted ? 'Windows no mudo · desative nas teclas do PC' : view.volume > 100 ? (view.bypass ? `Boost +${view.boostDb.toFixed(1)} dB suspenso no bypass` : `Windows 100% · boost +${view.boostDb.toFixed(1)} dB`) : view.deviceName ? `Controla: ${view.deviceName}${ready ? '' : ' · até 100%'}` : ready ? 'Volume mestre do Windows' : 'Volume do Windows · disponível até 100%';
     elements.volumeHint.title = view.deviceName ? `Volume, fades e boost atuam em: ${view.deviceName}` : '';
     const state = !ready ? view.apoState : applying ? 'checking' : view.bypass ? 'bypass' : 'active';
-    const labels = { checking: ready ? 'Aplicando ajustes...' : 'Verificando...', active: 'Ativo no sistema', missing: 'Equalizer APO não encontrado', error: 'Falha ao salvar os filtros', permission: 'Permissão necessária', bypass: 'BYPASS · filtros desligados' };
+    const labels = { disabled: 'Perfil Player · sem efeitos no sistema', checking: ready ? 'Aplicando ajustes...' : 'Verificando...', active: 'Ativo no sistema', missing: 'Equalizer APO não encontrado', error: 'Falha ao salvar os filtros', permission: 'Permissão necessária', bypass: 'BYPASS · filtros desligados' };
     elements.statusIndicator.dataset.state = state;
     elements.statusText.textContent = labels[state] || 'Configuração necessária';
     elements.statusIndicator.title = ready ? 'Filtros gravados. O APO precisa estar habilitado para esta saída no Device Selector (ou Configurator); reprodução exclusiva pode ignorá-lo.' : view.apoError || 'Instale e configure o Equalizer APO para liberar os filtros.';
-    elements.setupButton.hidden = ready || view.apoState === 'checking';
+    elements.setupButton.hidden = ready || ['checking', 'disabled'].includes(view.apoState);
     elements.bypassButton.disabled = !ready;
     elements.bypassButton.setAttribute('aria-pressed', String(view.bypass));
     for (const [tag, button] of [['impact', elements.fadeInButton], ['slow', elements.fadeOutButton], ['presenter', elements.presenterButton]]) {
@@ -260,6 +264,7 @@
       event.preventDefault();
       command('setBypass', 'bypass', !viewState().bypass);
     } else if (event.key.toLowerCase() === 'r') { event.preventDefault(); adjust('bass', 6); }
+    else if (event.key.toLowerCase() === 'm' && !event.repeat) { event.preventDefault(); L.profilePanel.toggleMini(); }
     else if (event.key.toLowerCase() === 'l' && !event.repeat && typeof toggleLoop === 'function') { event.preventDefault(); toggleLoop(); }
   });
 
@@ -295,6 +300,7 @@
   function bindTabs(id) {
     const list = $(id);
     const tabs = [...list.querySelectorAll('[role="tab"]')];
+    const visibleTabs = () => tabs.filter(tab => !tab.hidden);
     function activate(tab, focus = false) {
       for (const item of tabs) {
         const selected = item === tab;
@@ -309,15 +315,16 @@
       if (tabs.includes(tab)) activate(tab);
     });
     list.addEventListener('keydown', event => {
-      const index = tabs.indexOf(document.activeElement);
+      const shown = visibleTabs();
+      const index = shown.indexOf(document.activeElement);
       if (index < 0) return;
       let next;
-      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-      else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+      if (event.key === 'ArrowRight') next = (index + 1) % shown.length;
+      else if (event.key === 'ArrowLeft') next = (index - 1 + shown.length) % shown.length;
       else if (event.key === 'Home') next = 0;
-      else if (event.key === 'End') next = tabs.length - 1;
+      else if (event.key === 'End') next = shown.length - 1;
       else return;
-      event.preventDefault(); event.stopPropagation(); activate(tabs[next], true);
+      event.preventDefault(); event.stopPropagation(); activate(shown[next], true);
     });
   }
   function controlValue(control, value) {
