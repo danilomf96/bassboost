@@ -60,3 +60,13 @@ cada faixa ─ envio PFL (0/1) ─ barramento de pré-escuta ─ MediaStreamDest
 2. O EQ por deck é de 3 bandas com kill, de −24 a +6 dB. Serve?
 3. A aba Mixer aparece nos perfis **Eventos** e **Pro**. O **Player** continua simples, só com o player e o mini. Serve?
 4. Fazer o 2a e o 2b (refatoração, sem mudança visível) antes da aba Mixer. Serve?
+
+## Registro da 2b (feita)
+
+- `js/mixer.js`: um `AudioContext` mestre (`latencyHint: 'playback'`), um fader por fonte, o barramento, o volume do player e o analisador. O `LoopEngine` deixou de ter contexto, ganho e analisador próprios e toca no fader dele.
+- A saída do palco passou a ser `mixer.setSinkId` (antes, um `setSinkId` em cada `<audio>` e no `LoopEngine`). A pré-escuta continua fora do grafo.
+- O analisador lê o barramento, **antes** do volume do player, porque o `ui-check` exige que o espectro acenda com o volume em 0. O espectro deixou de usar `captureStream`.
+- Os níveis usam `.value` (efeito imediato, como o `volume` do `<audio>`), sem rampa: uma rampa deixaria vazar um sopro no começo da música com o volume em 0.
+- Vigia: se o contexto parar depois de ter tocado, tenta `resume()` e só mostra o alerta se não voltar em 1,5 s. Cada play chama `mixer.resume()` antes.
+- **Adiado para a 2c:** o limitador de segurança e a classe `Deck`. Sem EQ nem ganho extra, nada passa de 0 dBFS no grafo, e o limitador alteraria o som do palco numa etapa que deve soar igual. O `Deck` só ganha função com os controles por deck.
+- Teste: o cenário do cruzamento amostrava por tempo fixo e corria contra o "Avançar sozinho" (a música B chega ao ponto de avanço em ~5 s). Agora amostra até o cruzamento terminar.

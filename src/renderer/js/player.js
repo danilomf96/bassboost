@@ -1,21 +1,24 @@
 'use strict';
 
-// Player: os decks (dois <audio> e o LoopEngine), a Troca suave e o transporte. O estado fica em L.player; os módulos da lista,
+// Player: os decks (dois <audio> e o LoopEngine, todos no grafo do Mixer), a Troca suave e o transporte. O estado fica em L.player; os módulos da lista,
 // do espectro, das saídas e do editor de loop (carregados depois) leem dele e registram ali o que os outros precisam chamar.
 (() => {
   const L = window.Laquila;
-  const { $, notify } = L;
+  const { $, notify, setAlert } = L;
   const LoopEngine = window.LaquilaLoopEngine;
   const P = L.player = {};
-  const loopEngine = new LoopEngine();
+  const mixer = new window.LaquilaMixer();
+  const loopEngine = new LoopEngine(mixer.context);
   // Two <audio> decks: player.audio is the active one; the other receives the next track during a smooth change (Troca suave).
   const decks = [new Audio(), new Audio()];
   const player = { audio: decks[0], level: 1, tracks: [], index: -1, scrubbing: false, loopOn: true, taps: [], loopTrackId: '', reportedPlaying: false };
   player.media = player.audio;
   for (const deck of decks) {
     deck.preload = 'metadata';
-    deck.crossOrigin = 'anonymous'; // Required for the spectrum analyser (see laquila-media CORS headers).
+    deck.crossOrigin = 'anonymous'; // Required to route the audio through Web Audio (see laquila-media CORS headers).
   }
+  for (const media of [...decks, loopEngine]) mixer.attach(media);
+  mixer.onProblem = stopped => setAlert('mixer', stopped ? 'A saída de áudio do player parou e não voltou sozinha. Escolha a saída do palco de novo ou reinicie o programa.' : '');
   const trackURL = track => 'laquila-media://track/' + encodeURIComponent(track.id);
   const clock = seconds => Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
   const currentTrack = () => player.tracks[player.index] || null;
@@ -31,7 +34,7 @@
   const smoothOn = () => $('smoothToggle').getAttribute('aria-checked') === 'true';
   // Short tracks cross for at most a third of their sound.
   const fadeSeconds = track => Math.max(0.3, Math.min(Number($('smoothSeconds').value) || 3, track?.analysis ? (track.analysis.end - track.analysis.start) / 3 : Infinity));
-  function setGain(engine, gain) { mix.gains.set(engine, gain); engine.volume = player.level * gain; }
+  function setGain(engine, gain) { mix.gains.set(engine, gain); mixer.setFader(engine, gain); }
   function stopEngine(engine) { if (engine === loopEngine) loopEngine.unload(); else stopElement(engine); setGain(engine, 1); }
   // Ends a change at once: one still loading is dropped (the old track goes on), one already crossing completes.
   function settle() {
@@ -74,6 +77,7 @@
         to.src = trackURL(track);
         to.currentTime = startAt;
         P.renderPlayer();
+        await mixer.resume();
         await to.play();
       }
       if (mix.transition !== transition) return;
@@ -113,6 +117,7 @@
         player.audio.src = trackURL(track);
         player.audio.currentTime = startAt;
         P.renderPlayer();
+        await mixer.resume();
         await player.audio.play();
       }
     } catch (error) { if (error.name !== 'AbortError') notify(`Não foi possível tocar "${track.name}".`); }
@@ -123,7 +128,7 @@
   async function togglePlay() {
     settle(); // pause or play during a change resolves it first
     if (!currentTrack()) { const first = nextPlayable(-1); if (first >= 0) await playIndex(first); return; }
-    if (player.media.paused) { try { await player.media.play(); } catch (error) { if (error.name !== 'AbortError') notify('Não foi possível continuar a música.'); } }
+    if (player.media.paused) { try { await mixer.resume(); await player.media.play(); } catch (error) { if (error.name !== 'AbortError') notify('Não foi possível continuar a música.'); } }
     else player.media.pause();
   }
   function previous() {
@@ -160,10 +165,10 @@
     if (Number.isFinite(player.media.duration)) { player.media.currentTime = $('seekBar').valueAsNumber / 1000 * player.media.duration; $('timeCurrent').textContent = clock(player.media.currentTime); }
   });
   $('seekBar').addEventListener('change', () => { player.scrubbing = false; });
-  // The player volume multiplies the crossing curve of each engine.
+  // The player volume is the mixer's master level, after the faders (the crossing curve of each engine).
   $('playerVolume').addEventListener('input', () => {
     player.level = $('playerVolume').valueAsNumber / 100;
-    for (const engine of engines()) setGain(engine, mix.gains.get(engine) ?? 1);
+    mixer.setLevel(player.level);
     $('playerVolumeValue').textContent = $('playerVolume').value + '%';
   });
   $('autoNextToggle').addEventListener('click', () => $('autoNextToggle').setAttribute('aria-checked', String($('autoNextToggle').getAttribute('aria-checked') !== 'true')));
@@ -178,9 +183,11 @@
   // Read-only view of the decks, for diagnostics and the QA harness.
   window.laquilaMix = Object.freeze({
     snapshot: () => ({
+      context: mixer.context.state,
+      level: Number(mixer.master.gain.value.toFixed(3)),
       transition: mix.transition ? (mix.transition.ramping ? 'cruzando' : 'carregando') : '',
-      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), time: Number((engine.currentTime || 0).toFixed(2)) }))
+      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), time: Number((engine.currentTime || 0).toFixed(2)) }))
     })
   });
-  Object.assign(P, { loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex });
+  Object.assign(P, { mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex });
 })();

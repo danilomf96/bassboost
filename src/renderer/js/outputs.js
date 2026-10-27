@@ -5,10 +5,10 @@
   const L = window.Laquila;
   const { $, api, notify, setAlert } = L;
   const P = L.player;
-  const { player, decks, loopEngine, cue, trackURL } = P;
+  const { player, mixer, cue, trackURL } = P;
   // Duas saídas: o player toca no Palco (P2) e a pré-escuta toca só no Fone, com um segundo elemento de áudio.
   const OUTPUT_KEYS = { stageOutput: 'bassboost.out.stage', cueOutput: 'bassboost.out.cue' };
-  const outputTargets = { stageOutput: [...decks, loopEngine], cueOutput: [cue.audio] };
+  const outputTargets = { stageOutput: [mixer], cueOutput: [cue.audio] };
   const storedOutput = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   async function applySink(selectId) {
     const select = $(selectId), targets = outputTargets[selectId].filter(target => target.setSinkId);

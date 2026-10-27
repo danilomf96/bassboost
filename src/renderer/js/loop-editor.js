@@ -91,7 +91,7 @@
     if (loopEngine.trackId === track.id && loopEngine.buffer) return loopEngine.buffer;
     const response = await fetch(trackURL(track));
     if (!response.ok) throw new Error('arquivo indisponível');
-    return loopEngine.ensureContext().decodeAudioData(await response.arrayBuffer());
+    return loopEngine.context.decodeAudioData(await response.arrayBuffer());
   }
   $('loopDetect').addEventListener('click', async () => {
     const track = currentTrack();

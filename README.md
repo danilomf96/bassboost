@@ -191,6 +191,7 @@ src/renderer/                        interface em pt-BR
   js/loop-engine.js                    motor de loop em Web Audio
   js/health.js                         Saúde do PC, chip de RAM e Palco exclusivo
   js/profile.js                        perfis (Player, Eventos, Pro) e modo mini
+  js/mixer.js                          grafo de áudio único: faders, barramento, volume do player e analisador
   js/player.js                         decks (dois <audio> e o LoopEngine), Troca suave e transporte (L.player)
   js/playlist.js                       lista de músicas, progresso e análise em segundo plano
   js/spectrum.js                       espectro do deck ativo

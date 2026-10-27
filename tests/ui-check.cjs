@@ -363,6 +363,7 @@ async function scenario(mode, action, prepare) {
       assert.equal(await page.locator('#trackList li[data-missing="true"]').count(), 1);
       await page.locator('#playerVolume').evaluate(input => { input.value = '0'; input.dispatchEvent(new Event('input', { bubbles: true })); });
       assert.equal(await page.evaluate(() => document.getElementById('playerVolumeValue').textContent), '0%');
+      assert.equal((await page.evaluate(() => window.laquilaMix.snapshot())).level, 0, 'o volume do player zera o ganho mestre do mixer');
       await page.click('#trackList li:nth-child(1) .track-main');
       await page.waitForFunction(() => document.getElementById('timeCurrent').textContent !== '0:00' || document.getElementById('nowTitle').textContent === 'Faixa A');
       await page.waitForFunction(() => !document.getElementById('seekBar').disabled);
@@ -376,6 +377,11 @@ async function scenario(mode, action, prepare) {
         for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) return true;
         return false;
       }, null, { timeout: 8000 });
+      // Mixer: the decks play through one Web Audio graph; a context that stops by itself is resumed by the watchdog.
+      assert.equal((await page.evaluate(() => window.laquilaMix.snapshot())).context, 'running');
+      await page.evaluate(() => window.Laquila.player.mixer.context.suspend());
+      await page.waitForFunction(() => window.laquilaMix.snapshot().context === 'running', null, { timeout: 5000 });
+      assert.equal(await page.locator('#alerts p').count(), 0, 'sem alerta quando o contexto volta sozinho');
       await page.locator('#seekBar').evaluate(input => { input.value = '500'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
       const seeked = await page.evaluate(() => new Promise(resolve => setTimeout(() => resolve(document.getElementById('timeCurrent').textContent), 200)));
       assert.match(seeked, /^0:0[1-2]$/, 'busca no meio da música (range): ' + seeked);
@@ -429,6 +435,9 @@ async function scenario(mode, action, prepare) {
       let wrapped = false;
       for (let i = 0; i < 20 && !wrapped; i++) { await page.waitForTimeout(100); const now = await position(); assert.ok(now < 3.15, `passou do fim do loop: ${now}`); wrapped = now < 2; }
       assert.ok(wrapped, 'o loop voltou ao início');
+      // The loop engine plays through the mixer's graph: its fader feeds the same analyser as the <audio> decks.
+      assert.equal((await page.evaluate(() => window.laquilaMix.snapshot())).decks.find(deck => deck.deck === 'loop').playing, true);
+      assert.ok(await page.evaluate(() => { const { analyser } = window.Laquila.player.mixer; const data = new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(data); return Math.max(...data); }) > 0, 'o loop chega ao analisador do mixer');
       await page.click('#loopButton');
       assert.equal(await page.getAttribute('#loopButton', 'aria-pressed'), 'false');
       await page.waitForFunction(() => document.getElementById('seekBar').valueAsNumber / 1000 * 8 > 3.3, null, { timeout: 6000 });
@@ -476,10 +485,16 @@ async function scenario(mode, action, prepare) {
       await page.waitForTimeout(400);
       await page.click('#trackList li:nth-child(2) .track-main');
       const samples = [];
-      for (let i = 0; i < 45; i++) { samples.push(await snapshot()); await page.waitForTimeout(80); }
+      // Samples until the crossing ends (not a fixed time: B soon reaches the point where Avançar sozinho starts the next change).
+      for (let i = 0; i < 60; i++) {
+        samples.push(await snapshot());
+        if (!samples.at(-1).transition && samples.some(sample => sample.transition === 'cruzando')) break;
+        await page.waitForTimeout(80);
+      }
       for (const sample of samples) {
         const power = playing(sample).reduce((sum, deck) => sum + deck.gain * deck.gain, 0);
         assert.ok(power >= 0.9, `buraco na troca: ${JSON.stringify(sample)}`);
+        for (const deck of sample.decks) assert.ok(Math.abs(deck.fader - deck.gain) < 0.01, `o fader do mixer acompanha o cruzamento: ${JSON.stringify(deck)}`);
       }
       assert.ok(samples.some(sample => sample.transition === 'cruzando' && playing(sample).length === 2 && playing(sample).every(deck => deck.gain > 0.2 && deck.gain < 0.98)), 'as duas tocam juntas no meio da troca');
       const entered = samples.find(sample => sample.transition === 'cruzando').decks.find(deck => deck.active);

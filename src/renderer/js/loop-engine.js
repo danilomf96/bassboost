@@ -2,30 +2,18 @@
 
 (() => {
   // Motor de loop: decodifica a música inteira uma vez e toca pelo Web Audio, então o loop volta na amostra exata.
-  // Expõe a mesma interface do <audio> (play, pause, currentTime, duration, volume, eventos) para o resto do player.
+  // Expõe a mesma interface do <audio> (play, pause, currentTime, duration, eventos) para o resto do player. Toca no contexto do
+  // Mixer, no fader que ele entrega em this.output (Mixer.attach); o volume e a saída são os do Mixer.
   class LoopEngine extends EventTarget {
-    constructor() {
+    constructor(context) {
       super();
-      this.context = null; this.buffer = null; this.trackId = ''; this.source = null; this.loading = null;
-      this.anchor = { time: 0, pos: 0 }; this.isPaused = true; this.level = 1; this.sinkId = '';
+      this.context = context; this.output = null; this.buffer = null; this.trackId = ''; this.source = null; this.loading = null;
+      this.anchor = { time: 0, pos: 0 }; this.isPaused = true;
       this.loop = { start: 0, end: 0, enabled: false }; this.region = null; this.timer = 0;
     }
     emit(name) { this.dispatchEvent(new Event(name)); }
-    ensureContext() {
-      if (this.context) return this.context;
-      this.context = new AudioContext({ latencyHint: 'playback' });
-      this.gain = new GainNode(this.context, { gain: this.level });
-      this.gain.connect(this.context.destination);
-      const analyser = new AnalyserNode(this.context, { fftSize: 4096, smoothingTimeConstant: 0.72, minDecibels: -90, maxDecibels: -18 });
-      this.meter = { context: this.context, analyser, data: new Uint8Array(analyser.frequencyBinCount) };
-      if (this.sinkId && this.context.setSinkId) this.context.setSinkId(this.sinkId).catch(() => {});
-      return this.context;
-    }
-    async setSinkId(id) { this.sinkId = id; if (this.context?.setSinkId) await this.context.setSinkId(id); }
     get paused() { return this.isPaused; }
     get duration() { return this.buffer ? this.buffer.duration : NaN; }
-    get volume() { return this.level; }
-    set volume(value) { this.level = value; if (this.gain) this.gain.gain.setTargetAtTime(value, this.context.currentTime, 0.01); }
     get currentTime() { return this.position(); }
     set currentTime(value) { this.seek(value); }
     load(url, id) {
@@ -36,7 +24,7 @@
         const response = await fetch(url);
         if (!response.ok) throw new Error('arquivo indisponível');
         const data = await response.arrayBuffer();
-        const buffer = await this.ensureContext().decodeAudioData(data);
+        const buffer = await this.context.decodeAudioData(data);
         if (this.trackId !== id) return;
         this.buffer = buffer; this.region = null; this.anchor = { time: 0, pos: 0 };
         this.applyCrossfade();
@@ -67,7 +55,7 @@
       const offset = Math.min(this.anchor.pos, this.buffer.duration);
       source.loopStart = start; source.loopEnd = end;
       source.loop = enabled && end > start && offset < end;
-      source.connect(this.gain); source.connect(this.meter.analyser);
+      source.connect(this.output);
       source.onended = () => {
         if (this.source !== source) return;
         this.source = null; this.isPaused = true; this.anchor = { time: 0, pos: this.buffer.duration };
@@ -87,7 +75,7 @@
     async play() {
       if (this.loading) await this.loading;
       if (!this.buffer) throw new DOMException('Nenhuma música carregada.', 'NotSupportedError');
-      await this.ensureContext().resume();
+      await this.context.resume();
       if (!this.isPaused) return;
       if (this.anchor.pos >= this.buffer.duration - 0.005) this.anchor = { time: 0, pos: 0 };
       this.isPaused = false;

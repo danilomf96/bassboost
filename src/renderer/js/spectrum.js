@@ -1,33 +1,13 @@
 'use strict';
 
-// Espectro: o analisador ouve uma cópia do deck ativo e o desenho para quando a música para e as barras caem a zero.
+// Espectro: lê o analisador do Mixer (a soma dos decks, antes do volume do player); o desenho para quando a música para e as barras caem a zero.
 (() => {
   const L = window.Laquila;
   const { $ } = L;
-  const { player, loopEngine, onMedia } = L.player;
-  const spectrum = { context: null, analyser: null, source: null, streams: new Map(), trackId: '', data: null, levels: [], peaks: [], frame: 0, failed: false, active: null };
+  const { player, onMedia, mixer } = L.player;
+  const spectrum = { data: new Uint8Array(mixer.analyser.frequencyBinCount), levels: [], peaks: [], frame: 0 };
+  const meter = { context: mixer.context, analyser: mixer.analyser, data: spectrum.data };
   const SPECTRUM_LOW = 30, SPECTRUM_HIGH = 16000;
-  function connectSpectrum() {
-    if (spectrum.failed) return;
-    try {
-      if (!spectrum.context) {
-        spectrum.context = new AudioContext();
-        spectrum.analyser = new AnalyserNode(spectrum.context, { fftSize: 4096, smoothingTimeConstant: 0.72, minDecibels: -90, maxDecibels: -18 });
-        spectrum.data = new Uint8Array(spectrum.analyser.frequencyBinCount);
-      }
-      // Each deck is captured once; a new src replaces its captured track, so the source node follows the active deck's one.
-      if (!spectrum.streams.has(player.audio)) spectrum.streams.set(player.audio, player.audio.captureStream());
-      const track = spectrum.streams.get(player.audio).getAudioTracks()[0];
-      if (track && track.id !== spectrum.trackId) {
-        spectrum.source?.disconnect();
-        spectrum.source = spectrum.context.createMediaStreamSource(new MediaStream([track]));
-        spectrum.source.connect(spectrum.analyser);
-        spectrum.trackId = track.id;
-      }
-      spectrum.context.resume().catch(() => {});
-      spectrum.active = spectrum;
-    } catch { spectrum.failed = true; $('spectrumCanvas').parentElement.hidden = true; }
-  }
   function drawSpectrum() {
     spectrum.frame = 0;
     const canvas = $('spectrumCanvas');
@@ -39,11 +19,10 @@
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, width, height);
     const count = Math.max(24, Math.min(96, Math.floor(width / 7)));
-    const meter = spectrum.active;
-    const playing = !player.media.paused && meter;
+    const playing = !player.media.paused;
     if (playing) meter.analyser.getByteFrequencyData(meter.data);
-    const binHz = meter ? meter.context.sampleRate / meter.analyser.fftSize : 1;
-    const high = Math.min(SPECTRUM_HIGH, meter ? meter.context.sampleRate / 2 : SPECTRUM_HIGH);
+    const binHz = meter.context.sampleRate / meter.analyser.fftSize;
+    const high = Math.min(SPECTRUM_HIGH, meter.context.sampleRate / 2);
     const gap = 2, barWidth = (width - gap * (count - 1)) / count;
     let active = false;
     for (let i = 0; i < count; i++) {
@@ -65,7 +44,7 @@
     if (playing || active) spectrum.frame = requestAnimationFrame(drawSpectrum);
   }
   const startSpectrum = () => { if (!spectrum.frame) spectrum.frame = requestAnimationFrame(drawSpectrum); };
-  onMedia('playing', () => { if (player.media === loopEngine) spectrum.active = loopEngine.meter; else connectSpectrum(); startSpectrum(); });
+  onMedia('playing', startSpectrum);
   onMedia('pause', startSpectrum); // Lets the bars fall to zero, then stops.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !player.media.paused) startSpectrum(); });
   $('tabPlayer').addEventListener('click', () => requestAnimationFrame(startSpectrum));
