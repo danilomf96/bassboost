@@ -662,9 +662,54 @@ async function scenario(mode, action, prepare) {
       // Off again: the waiting deck goes back to the file's level.
       await page.click('#autoGainToggle');
       await page.waitForFunction(() => window.laquilaMix.snapshot().decks[0].trim === 0);
-      assert.equal(await page.locator('#deck0Meta .deck-trim').count(), 0);
+      await page.waitForFunction(() => document.querySelector('#deck0Meta .deck-trim') === null);
       await page.click('#deck0Eject');
       await page.selectOption('#autoGainTarget', '-14');
+    });
+    await check('PFL: sem saída de fone recusa; ligado, o deck chega só ao fone, antes do crossfader; sem saída de fone ele desliga', async () => {
+      const snapshot = () => page.evaluate(() => window.laquilaMix.snapshot());
+      const peak = id => page.evaluate(id => { const meter = id === 'cue' ? window.__cueMeter : window.Laquila.player.mixer.analyser; const data = new Uint8Array(meter.frequencyBinCount); meter.getByteFrequencyData(data); return Math.max(...data); }, id);
+      const until = async (read, wanted) => { for (let i = 0; i < 100; i++) { if (wanted(await read())) return; await page.waitForTimeout(50); } throw new Error('não chegou ao nível esperado: ' + await read()); };
+      await page.click('#tabPlayer');
+      await page.selectOption('#cueOutput', '');
+      await page.click('#trackList li:nth-child(1) .deck-button[data-load-deck="0"]');
+      await page.click('#tabMixer');
+      await page.waitForFunction(() => document.getElementById('deck0Title').textContent === 'Mix A');
+      await page.click('#deck0Pfl');
+      await page.waitForFunction(() => document.getElementById('notification').textContent.includes('saída do fone'));
+      assert.equal(await page.getAttribute('#deck0Pfl', 'aria-pressed'), 'false');
+      assert.equal((await snapshot()).decks[0].pfl, false);
+      // The cue bus has its own meter here (no headphone device is needed to check the routing).
+      await page.evaluate(() => { const { mixer } = window.Laquila.player; window.__cueMeter = new AnalyserNode(mixer.context, { fftSize: 2048, smoothingTimeConstant: 0 }); mixer.cueBus.connect(window.__cueMeter); });
+      await page.click('#deck0Play');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[0].playing);
+      await until(() => peak('main'), value => value > 0);
+      assert.equal(await peak('cue'), 0, 'sem PFL nada vai ao fone');
+      await page.evaluate(() => { const { mixer, decks } = window.Laquila.player; mixer.setPfl(decks[0], true); });
+      await until(() => peak('cue'), value => value > 0);
+      // Before the crossfader: with the deck cut from the stage the headphones still hear it.
+      await page.evaluate(() => window.Laquila.player.mixer.setCrossfader(1));
+      await until(() => peak('main'), value => value === 0);
+      await until(() => peak('cue'), value => value > 0);
+      await page.evaluate(() => { const { mixer, decks } = window.Laquila.player; mixer.setCrossfader(0.5); mixer.setPfl(decks[0], false); });
+      await until(() => peak('cue'), value => value === 0);
+      await until(() => peak('main'), value => value > 0);
+      // With a real headphone output chosen the button works; losing it (back to the Windows default) turns the PFL off.
+      const outputs = await page.locator('#cueOutput option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
+      if (outputs.length) {
+        await page.click('#tabPlayer');
+        await page.selectOption('#cueOutput', outputs[0]);
+        await page.click('#tabMixer');
+        await page.click('#deck0Pfl');
+        await page.waitForFunction(() => window.laquilaMix.snapshot().decks[0].pfl);
+        await page.waitForFunction(() => document.getElementById('deck0Pfl').getAttribute('aria-pressed') === 'true');
+        await page.click('#tabPlayer');
+        await page.selectOption('#cueOutput', '');
+        await page.waitForFunction(() => document.getElementById('notification').textContent.includes('PFL dos decks foi desligado'));
+        assert.equal((await snapshot()).decks[0].pfl, false);
+      }
+      await page.click('#tabMixer');
+      await page.click('#deck0Eject');
     });
   }, async dir => {
     // 8 s mono tones; Mix B starts with 1 s of silence.

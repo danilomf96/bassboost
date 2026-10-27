@@ -5,7 +5,9 @@
 //   <audio> ─ MediaElementSource ─ trim ─ EQ ─ crossfader ─ fader ─┐
 //   LoopEngine ──────────────────────── trim ─ EQ ─ crossfader ─ fader ─┴─ barramento ─┬─ volume do player ─ limitador ─ saída do palco
 //                                                                          └─ analisador (espectro)
-// O analisador vem antes do volume do player: o espectro continua aceso com o volume em 0. A pré-escuta não passa por aqui.
+// O analisador vem antes do volume do player: o espectro continua aceso com o volume em 0.
+// PFL (pré-escuta de um deck ao vivo): cada faixa tem um envio, tirado depois do EQ e antes do crossfader e do fader, para um
+// barramento que sai só na saída do fone (um <audio> oculto com a saída escolhida). A pré-escuta de músicas da lista não passa aqui.
 // Tudo começa neutro (trim e EQ em 0 dB, crossfader no centro): com os controles parados o som é o do arquivo.
 (() => {
   const math = window.BassBoostMix;
@@ -20,6 +22,11 @@
       this.bus.connect(this.master); this.master.connect(this.limiter); this.limiter.connect(this.context.destination);
       this.bus.connect(this.analyser);
       this.faders = new Map(); this.strips = new Map(); this.crossfader = 0.5;
+      this.cueBus = new GainNode(this.context);
+      this.cueStream = new MediaStreamAudioDestinationNode(this.context);
+      this.cueBus.connect(this.cueStream);
+      this.cueOut = null; this.cueSinkId = '';
+      this.pflSink = { setSinkId: id => this.setCueSinkId(id) }; // alvo da escolha da saída do fone (outputs.js)
       this.onProblem = null; // (parou: boolean) => void, ligado pelo player
       this.wasRunning = false; this.recovery = 0;
       this.context.addEventListener('statechange', () => this.watch());
@@ -30,14 +37,16 @@
       const fader = new GainNode(this.context);
       const crossfade = new GainNode(this.context);
       const trim = new GainNode(this.context);
+      const pfl = new GainNode(this.context, { gain: 0 });
       const eq = math.EQ_BANDS.map(band => new BiquadFilterNode(this.context, { type: band.type, frequency: band.frequency, Q: band.q, gain: 0 }));
       trim.connect(eq[0]);
-      eq.slice(1).reduce((from, to) => { from.connect(to); return to; }, eq[0]).connect(crossfade);
+      const last = eq.slice(1).reduce((from, to) => { from.connect(to); return to; }, eq[0]);
+      last.connect(crossfade); last.connect(pfl); pfl.connect(this.cueBus);
       crossfade.connect(fader); fader.connect(this.bus);
       if (media instanceof HTMLMediaElement) this.context.createMediaElementSource(media).connect(trim);
       else media.output = trim;
       this.faders.set(media, fader);
-      this.strips.set(media, { side, trim, trimDb: 0, eq, crossfade, bands: Object.fromEntries(math.EQ_BANDS.map(band => [band.id, { db: 0, kill: false }])) });
+      this.strips.set(media, { side, trim, trimDb: 0, pfl, pflOn: false, eq, crossfade, bands: Object.fromEntries(math.EQ_BANDS.map(band => [band.id, { db: 0, kill: false }])) });
     }
     // Ganho automático de uma faixa, em dB. Valor novo vale na hora (a música começa já no nível certo); smooth só para quando o
     // operador liga ou desliga o ganho com a música tocando, para o degrau não estalar.
@@ -56,6 +65,28 @@
       if (index < 0 || !strip) throw new Error('Banda de EQ inválida.');
       strip.bands[bandId] = { db: math.clampEqDb(db), kill: Boolean(kill) };
       strip.eq[index].gain.value = math.eqBandDb(db, kill);
+    }
+    // PFL: liga ou desliga o envio de uma faixa ao fone. O <audio> do fone só nasce na primeira vez que se liga (com um gesto do
+    // operador, que o navegador exige para tocar sozinho).
+    setPfl(media, on) {
+      const strip = this.strips.get(media);
+      if (!strip) throw new Error('Faixa inválida.');
+      strip.pflOn = Boolean(on);
+      strip.pfl.gain.value = strip.pflOn ? 1 : 0;
+      if (strip.pflOn) this.ensureCueOut();
+    }
+    stopPfl() { for (const media of this.strips.keys()) this.setPfl(media, false); }
+    anyPfl() { return [...this.strips.values()].some(strip => strip.pflOn); }
+    ensureCueOut() {
+      if (this.cueOut) return;
+      this.cueOut = new Audio();
+      this.cueOut.srcObject = this.cueStream.stream;
+      this.cueOut.setSinkId?.(this.cueSinkId).catch(() => {});
+      this.cueOut.play().catch(() => {});
+    }
+    async setCueSinkId(id) {
+      this.cueSinkId = id;
+      if (this.cueOut?.setSinkId) await this.cueOut.setSinkId(id);
     }
     // 0 = só o deck A, 1 = só o deck B, 0,5 = os dois inteiros (curva em mix-math.js).
     setCrossfader(position) {

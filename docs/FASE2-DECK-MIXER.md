@@ -87,3 +87,14 @@ cada faixa ─ envio PFL (0/1) ─ barramento de pré-escuta ─ MediaStreamDest
 - Cada faixa do `Mixer` ganhou um estágio `trim` antes do EQ. O ganho é aplicado quando a música é posta no deck e só em decks parados (`applyTrims({ onlyIdle: true })`); ligar, desligar ou trocar o alvo usa uma rampa curta e vale também para decks tocando, porque é uma ação do operador.
 - **Desligado por padrão**, para o som continuar sendo o do arquivo. A escolha e o alvo ficam em `localStorage` (`bassboost.mixer.autogain`, `.alvo`).
 - O ganho de cada deck aparece no cabeçalho do deck (`deck-trim`) e no snapshot do `laquilaMix`.
+
+## Registro da 2d-2 (feita): PFL
+
+- Cada faixa do `Mixer` tem um envio (`pfl`, 0 ou 1) tirado depois do EQ e antes do crossfader e do fader, para o `cueBus`. O `cueBus` sai por um `MediaStreamAudioDestinationNode` num `<audio>` oculto, criado na primeira vez que o PFL liga (gesto do operador) e com a saída escolhida no seletor do fone (`mixer.pflSink`).
+- **Segurança do palco:** o botão exige uma saída de fone escolhida; se ela sumir ou voltar ao padrão do Windows, `applySink` desliga todos os PFL e avisa. Sem isso o PFL tocaria na saída padrão, que costuma ser a do palco.
+- Teste: o barramento do fone ganha um analisador próprio, então o roteamento é verificado sem dispositivo de fone: sem PFL nada chega ao fone, ligado chega, e continua chegando com o crossfader cortando o deck no palco.
+- Limite conhecido: o caminho via `MediaStream` soma 50 a 100 ms de atraso; serve para ouvir, não para casar batida (a fase 4 trata da sincronia).
+
+## Fase 2 concluída
+
+Mixer com grafo único, EQ por deck, crossfader, limitador, ganho automático por LUFS e PFL. Pendente fora do código: ouvir numa saída P2 real e o cenário 1 do `ui-check`.

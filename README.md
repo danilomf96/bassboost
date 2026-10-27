@@ -45,6 +45,8 @@ O player mostra o deck que entrou por último e passa para o outro quando ele pa
 
 **Ganho automático:** ligado na própria aba (desligado por padrão), leva cada música ao mesmo volume usando o LUFS medido na análise, com alvo de −16, −14, −12 ou −10 LUFS e no máximo 6 dB para cima ou para baixo; música ainda sem análise fica como está. O ganho vale quando a música entra no deck (por A/B, por clique na lista ou pela Troca suave): uma análise que termina com a música já no ar só vale na próxima vez, para o volume não saltar no meio. O ganho aplicado aparece em verde ao lado do tom e do BPM do deck.
 
+**PFL:** o botão PFL de cada deck manda o deck só para a saída do **Fone** (a escolhida na aba Player), tirado depois do EQ e antes do crossfader e do fader: dá para ouvir o deck seguinte no fone com o crossfader ainda no outro lado. Sem saída de fone escolhida o botão recusa; se a saída do fone sumir ou voltar ao padrão do Windows, o PFL desliga sozinho, para não tocar no palco. A pré-escuta passa por um segundo caminho de áudio e soma de 50 a 100 ms de atraso: serve para ouvir, não para casar batida em tempo real.
+
 ## Knobs e atalhos
 
 - **Arraste em círculo:** o ponteiro acompanha o ângulo relativo ao ponto segurado. Clicar não salta o valor. O arrasto vertical deixou de ser o padrão; à direita do centro, subir reduz o valor; à esquerda, subir aumenta.

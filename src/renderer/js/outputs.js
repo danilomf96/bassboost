@@ -8,7 +8,7 @@
   const { player, mixer, cue, trackURL } = P;
   // Duas saídas: o player toca no Palco (P2) e a pré-escuta toca só no Fone, com um segundo elemento de áudio.
   const OUTPUT_KEYS = { stageOutput: 'bassboost.out.stage', cueOutput: 'bassboost.out.cue' };
-  const outputTargets = { stageOutput: [mixer], cueOutput: [cue.audio] };
+  const outputTargets = { stageOutput: [mixer], cueOutput: [cue.audio, mixer.pflSink] };
   const storedOutput = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   async function applySink(selectId) {
     const select = $(selectId), targets = outputTargets[selectId].filter(target => target.setSinkId);
@@ -17,6 +17,8 @@
       notify(`Não foi possível usar a saída "${select.selectedOptions[0]?.textContent || ''}": ${error.message}`);
       select.value = ''; for (const target of targets) await target.setSinkId('').catch(() => {});
     }
+    // Sem saída própria para o fone (desconectada, ou voltou ao padrão do Windows), o PFL dos decks desliga: sem isso ele tocaria no palco.
+    if (selectId === 'cueOutput' && !select.value && mixer.anyPfl()) { mixer.stopPfl(); P.renderMixer?.(); notify('Saída do fone indisponível: o PFL dos decks foi desligado.'); }
     // O volume e os fades controlam a saída do palco pelo nome, não o padrão do Windows.
     if (selectId === 'stageOutput' && api) {
       try { L.update(await api.setOutputDevice(select.value ? select.selectedOptions[0].textContent : '')); }

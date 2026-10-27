@@ -207,6 +207,13 @@
     } else P.renderPlayer();
     P.renderMixer?.();
   }
+  // PFL: ouvir um deck ao vivo só no fone. Exige uma saída de fone escolhida, como a pré-escuta da lista.
+  function togglePfl(i) {
+    if (mixer.strips.get(decks[i]).pflOn) { mixer.setPfl(decks[i], false); P.renderMixer?.(); return; }
+    if (!$('cueOutput').value) { notify('Escolha a saída do fone (pré-escuta) para ouvir o deck sem ir ao palco.'); return; }
+    if ($('cueOutput').value === $('stageOutput').value) notify('Fone e palco estão na mesma saída: a pré-escuta vai tocar no palco.', 'info');
+    mixer.setPfl(decks[i], true); P.renderMixer?.();
+  }
   // Uma música removida da lista sai do deck onde estava carregada.
   function dropOrphanDecks() { decks.forEach((deck, i) => { if (deck.getAttribute('src') && !deckTrack(i)) stopEngine(deck); }); }
   // Every engine reports the same events; only the active one drives the player (the one fading out is ignored).
@@ -265,8 +272,8 @@
       crossfader: mixer.crossfader,
       autoGain: { ...autoGain },
       transition: mix.transition ? (mix.transition.ramping ? 'cruzando' : 'carregando') : '',
-      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), trim: mixer.strips.get(engine).trimDb, crossfade: Number(mixer.strips.get(engine).crossfade.gain.value.toFixed(3)), eq: mixer.strips.get(engine).bands, time: Number((engine.currentTime || 0).toFixed(2)) }))
+      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), trim: mixer.strips.get(engine).trimDb, pfl: mixer.strips.get(engine).pflOn, crossfade: Number(mixer.strips.get(engine).crossfade.gain.value.toFixed(3)), eq: mixer.strips.get(engine).bands, time: Number((engine.currentTime || 0).toFixed(2)) }))
     })
   });
-  Object.assign(P, { autoGain, setAutoGain, applyTrims, mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex, deckTrack, loadToDeck, playDeck, ejectDeck, dropOrphanDecks });
+  Object.assign(P, { togglePfl, autoGain, setAutoGain, applyTrims, mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex, deckTrack, loadToDeck, playDeck, ejectDeck, dropOrphanDecks });
 })();

@@ -22,7 +22,7 @@
           <button id="deck${i}Kill${cap(band.id)}" type="button" class="kill-button" aria-pressed="false" title="Corta ${band.label.toLowerCase()} por inteiro" aria-label="Cortar ${band.label.toLowerCase()} do deck ${letter}">KILL</button>
         </div>`).join('');
     return `<section class="deck" id="deck${i}" aria-label="Deck ${letter}">
-      <header class="deck-head"><h3>DECK ${letter}</h3><span id="deck${i}Meta" class="track-meta"></span><button id="deck${i}EqReset" type="button" class="text-button deck-eq-reset" title="Volta as três bandas a 0 dB e desliga os KILL">Zerar EQ</button></header>
+      <header class="deck-head"><h3>DECK ${letter}</h3><span id="deck${i}Meta" class="track-meta"></span><button id="deck${i}Pfl" type="button" class="kill-button pfl-button" aria-pressed="false" title="Ouvir este deck só no fone, antes do crossfader (PFL). Precisa da saída do fone na aba Player." aria-label="PFL do deck ${letter}: ouvir só no fone">PFL</button><button id="deck${i}EqReset" type="button" class="text-button deck-eq-reset" title="Volta as três bandas a 0 dB e desliga os KILL">Zerar EQ</button></header>
       <p id="deck${i}Title" class="deck-title"></p>
       <div class="deck-line">
         <button id="deck${i}Play" type="button" class="transport-button transport-main" aria-label="Tocar deck ${letter}" disabled>${PLAY}</button>
@@ -60,6 +60,7 @@
     play.querySelector('.play-icon').toggleAttribute('hidden', playing);
     play.querySelector('.pause-icon').toggleAttribute('hidden', !playing);
     $(`deck${i}Eject`).disabled = !track;
+    $(`deck${i}Pfl`).setAttribute('aria-pressed', String(mixer.strips.get(deck).pflOn));
     const { duration, currentTime } = deck;
     $(`deck${i}Time`).textContent = clock(track ? currentTime : 0);
     $(`deck${i}Total`).textContent = clock(track ? duration : 0);
@@ -88,6 +89,7 @@
   decks.forEach((deck, i) => {
     $(`deck${i}Play`).addEventListener('click', () => P.playDeck(i));
     $(`deck${i}Eject`).addEventListener('click', () => P.ejectDeck(i));
+    $(`deck${i}Pfl`).addEventListener('click', () => P.togglePfl(i));
     const seek = $(`deck${i}Seek`);
     seek.addEventListener('input', () => {
       scrubbing[i] = true;
