@@ -1,7 +1,7 @@
 'use strict';
 
 // Radix-2 FFT, WAV float32 and synthetic room responses. No native/audio dependencies.
-const math = require('./audio-math');
+const math = require('../../shared/audio-math');
 const OCTAVES = Object.freeze([63,125,250,500,1000,2000,4000,8000]);
 const ROOMS = Object.freeze({
   quarry: { name:'Pedreira', rt:[0.45,0.35,0.25,0.15], predelay:0, reflections:[95,160,240], intensity:35, correlation:0.25, shelf:{type:'HSC',frequency:5000,gain:-4,slope:0.9} },

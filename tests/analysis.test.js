@@ -1,8 +1,8 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const analysis = require('../analysis');
-const bpm = require('../bpm');
+const analysis = require('../src/shared/analysis');
+const bpm = require('../src/shared/bpm');
 
 const near = (actual, expected, tolerance, label) => assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} ≠ ${expected} ± ${tolerance}`);
 function noise(seed = 7) { let random = seed; return () => { random = (random * 1103515245 + 12345) % 2147483648; return random / 2147483648 - 0.5; }; }

@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { WindowsVolumeBridge } = require('../system-audio');
+const { WindowsVolumeBridge } = require('../src/main/sistema/system-audio');
 (async () => {
   const bridge = new WindowsVolumeBridge();
   try {

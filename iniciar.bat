@@ -26,7 +26,7 @@ if not exist "%~dp0node_modules\electron\dist\electron.exe" (
   )
 )
 if not exist "%~dp0.cache\atalho.txt" (
-  powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0criar-atalho.ps1"
+  powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0scripts\criar-atalho.ps1"
   if errorlevel 1 (
     echo Nao foi possivel criar o atalho. Confira a mensagem acima.
     pause

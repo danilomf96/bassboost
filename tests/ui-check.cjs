@@ -214,7 +214,7 @@ async function scenario(mode, action, prepare) {
       const status = await page.evaluate(() => window.bassboost.getStatus());
       const config = await fs.readFile(path.join(dir, 'config', 'bassboost.txt'), 'utf8');
       const diagnostics = await app.evaluate(() => { const c = global.__qaController; return { format: c.format, outputFormat: c.apo.outputFormat, context: c.apo.audioContext }; });
-      assert.match(config, /Convolution:/, JSON.stringify({ format: status.format, ambiente: status.ambiente, pro: status.pro.ambiente, diagnostics, generated: require('../audio-math').formatConfig(status,status.pro,diagnostics.context) }));
+      assert.match(config, /Convolution:/, JSON.stringify({ format: status.format, ambiente: status.ambiente, pro: status.pro.ambiente, diagnostics, generated: require('../src/shared/audio-math').formatConfig(status,status.pro,diagnostics.context) }));
       assert.ok(status.ambiente.ir);
       await fs.access(path.join(dir, 'config', status.ambiente.ir.relativePath));
       await page.screenshot({ path: path.join(artifacts, 'ambiente-820x560.png') });

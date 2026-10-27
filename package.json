@@ -2,7 +2,7 @@
   "name": "bassboost",
   "version": "1.0.0",
   "description": "Painel offline de grave e volume do Windows com Equalizer APO",
-  "main": "main.js",
+  "main": "src/main/main.js",
   "author": "BassBoost",
   "license": "UNLICENSED",
   "private": true,
@@ -13,7 +13,7 @@
     "test:ui": "node tests/ui-check.cjs",
     "test:bridge": "node tests/bridge-read.cjs",
     "icone": "node scripts/gerar-icone.cjs",
-    "atalho": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File criar-atalho.ps1",
+    "atalho": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/criar-atalho.ps1",
     "dist": "node scripts/build.cjs",
     "dist:dir": "node scripts/build.cjs --dir"
   },
@@ -31,9 +31,10 @@
     "extraResources": [{ "from": "build/icon.ico", "to": "icon.ico" }],
     "directories": { "output": "dist" },
     "files": [
-      "main.js", "preload.js", "system-audio.js", "volume-bridge.ps1",
-      "audio-math.js", "bpm.js", "analysis.js", "health.js", "library.js", "pro-state.js", "ir-dsp.js", "ir-worker.js", "ir-store.js", "vst-validator.js",
-      "index.html", "styles.css", "app.js", "package.json"
+      "src/main/main.js", "src/main/preload.js", "src/main/library.js", "src/main/health.js",
+      "src/main/sistema/system-audio.js", "src/main/sistema/volume-bridge.ps1", "src/main/sistema/ir-dsp.js", "src/main/sistema/ir-worker.js", "src/main/sistema/ir-store.js", "src/main/sistema/vst-validator.js",
+      "src/shared/audio-math.js", "src/shared/bpm.js", "src/shared/analysis.js", "src/shared/pro-state.js",
+      "src/renderer/index.html", "src/renderer/styles.css", "src/renderer/app.js", "package.json"
     ],
     "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "signExecutable": false, "icon": "build/icon.ico" },
     "portable": { "artifactName": "BassBoost.exe", "requestExecutionLevel": "user" }

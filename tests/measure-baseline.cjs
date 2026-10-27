@@ -8,8 +8,8 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 const { setTimeout: delay } = require('node:timers/promises');
-const { WindowsVolumeBridge, DEFAULTS } = require('../system-audio');
-const math = require('../audio-math');
+const { WindowsVolumeBridge, DEFAULTS } = require('../src/main/sistema/system-audio');
+const math = require('../src/shared/audio-math');
 const { _electron: electron } = require('playwright-core');
 const root = path.resolve(__dirname, '..');
 const workRoot = path.join(__dirname, '.work');
@@ -88,7 +88,7 @@ async function sourceHashes() {
     localeFiles: (await fs.readdir(path.join(root, 'dist', 'win-unpacked', 'locales'))).sort(),
     asarModifiedAt: (await fs.stat(path.join(root, 'dist', 'win-unpacked', 'resources', 'app.asar'))).mtime.toISOString()
   };
-  result.bridgeScript = { utf16CodeUnits: (await fs.readFile(path.join(root, 'volume-bridge.ps1'), 'utf8')).length };
+  result.bridgeScript = { utf16CodeUnits: (await fs.readFile(path.join(root, 'src', 'main', 'sistema', 'volume-bridge.ps1'), 'utf8')).length };
   result.neutralConfig = math.formatConfig(DEFAULTS);
   const env = { ...process.env, BASSBOOST_QA_DATA: fixture, BASSBOOST_QA_MODE: 'ready' };
   delete env.ELECTRON_RUN_AS_NODE;

@@ -1,8 +1,8 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const math=require('../audio-math');
-const pro=require('../pro-state');
+const math=require('../src/shared/audio-math');
+const pro=require('../src/shared/pro-state');
 const neutral={bass:6,boostDb:0,protecao:true,bypass:false};
 test('pro neutro mantém bytes legados e cleanPro usa somente chaves conhecidas',()=>{
   const expected='Preamp: -4.5 dB\r\nFilter: ON LSC Fc 100 Hz Gain 6 dB\r\nFilter: ON PK Fc 55 Hz Gain 3 dB Q 1.0\r\n';

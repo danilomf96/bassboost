@@ -161,23 +161,29 @@ Os testes de UI usam APO, volume e userData isolados dentro do projeto. A mediç
 ## Estrutura e escopo entregue
 
 ```text
-main.js, preload.js                  janela, IPC e push de estado
-system-audio.js, volume-bridge.ps1    controller, APO e Core Audio
-pro-state.js, audio-math.js           validação, EQ e matemática dos knobs
-bpm.js, analysis.js, library.js       BPM e loop, análise das músicas, playlist
-ir-dsp.js, ir-store.js, ir-worker.js   IR, WAV/FFT, cache e worker
-vst-validator.js                     inspeção PE e detecção de plugin
-index.html, styles.css, app.js        interface em pt-BR
+src/main/                            processo principal (Electron, Node)
+  main.js, preload.js                  janela, IPC, bandeja e push de estado
+  library.js, health.js                playlist e saúde do PC
+  sistema/                             módulo APO e Core Audio (opcional no futuro perfil Player)
+    system-audio.js, volume-bridge.ps1   controller, APO e Core Audio
+    ir-dsp.js, ir-store.js, ir-worker.js IR, WAV/FFT, cache e worker
+    vst-validator.js                     inspeção PE e detecção de plugin
+src/shared/                          lógica pura, usada pelo Node e pela interface (UMD)
+  pro-state.js, audio-math.js          validação, EQ e matemática dos knobs
+  bpm.js, analysis.js                  BPM e loop, análise das músicas
+src/renderer/                        interface em pt-BR
+  index.html, styles.css, app.js
 build/icon.ico                       sete imagens PNG, 16 a 256 px
-scripts/gerar-icone.cjs, build.cjs     ícone e empacotamento
-iniciar.bat, criar-atalho.ps1          abertura e atalho
+scripts/                             gerar-icone, build, install-electron e criar-atalho.ps1
+iniciar.bat                          abertura (na raiz, para dar duplo clique)
+tests/, qa-artifacts/                testes e resultados
+docs/QA.md                           resultados e medições
 package.json, package-lock.json, .npmrc
-tests/, qa-artifacts/, README.md, QA.md
 dist/win-unpacked/                   pacote atualizado completo
 ```
 
 Extras não incluídos: presets JSON/importação/exportação, A/B, delay, mudo/solo por canal e ambientes Estádio, Casa de show, Cinema, Banheiro e Voz/podcast. O núcleo profissional, knobs circulares, empacotamento, canais e ambientes descritos estão implementados; os portões sem evidência continuam declarados como indisponíveis/não verificados.
 
-Resultados, medições antes/depois e caminho efetivo do atalho: **[QA.md](QA.md)**.
+Resultados, medições antes/depois e caminho efetivo do atalho: **[docs/QA.md](docs/QA.md)**.
 
 Referências: [configuração e escopos do Equalizer APO](https://sourceforge.net/p/equalizerapo/wiki/Configuration%20reference/), [Core Audio](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nn-endpointvolume-iaudioendpointvolume), [GetMixFormat](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-getmixformat), [biquads W3C](https://www.w3.org/TR/audio-eq-cookbook/).

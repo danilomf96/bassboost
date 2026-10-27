@@ -9,19 +9,20 @@ const { NtExecutable, NtExecutableResource, Resource } = require('resedit');
 const root = path.join(__dirname, '..');
 (async () => {
   const archive = path.join(root, 'dist', 'win-unpacked', 'resources', 'app.asar');
-  const files = asar.listPackage(archive).map(file => file.replace(/\\/g, '/')).sort();
-  const expected = ['analysis.js', 'app.js', 'audio-math.js', 'bpm.js', 'health.js', 'index.html', 'ir-dsp.js', 'ir-store.js', 'ir-worker.js', 'library.js', 'main.js', 'package.json', 'preload.js', 'pro-state.js', 'styles.css', 'system-audio.js', 'volume-bridge.ps1', 'vst-validator.js'];
+  // listPackage also returns the folders (src, src/main...); only the files are compared.
+  const files = asar.listPackage(archive).filter(file => !asar.statFile(archive, file.slice(1)).files).map(file => file.replace(/\\/g, '/')).sort();
+  const sourceMetadata = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
+  const expected = [...sourceMetadata.build.files].sort();
   assert.deepEqual(files, expected.map(file => '/' + file));
   for (const file of expected.filter(file => file !== 'package.json'))
-    assert.deepEqual(asar.extractFile(archive, file), await fs.readFile(path.join(root, file)), `${file} deve corresponder ao código final`);
+    assert.deepEqual(asar.extractFile(archive, path.normalize(file)), await fs.readFile(path.join(root, file)), `${file} deve corresponder ao código final`);
   const metadata = JSON.parse(asar.extractFile(archive, 'package.json'));
-  assert.equal(metadata.main, 'main.js');
+  assert.equal(metadata.main, 'src/main/main.js');
   assert.equal(metadata.version, '1.0.0');
   const executablePath = path.join(root, 'dist', 'win-unpacked', 'BassBoost.exe');
   const exe = await fs.readFile(executablePath);
   assert.equal(exe.subarray(0, 2).toString(), 'MZ');
   assert.ok(exe.length > 50 * 1024 * 1024);
-  const sourceMetadata = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
   const archiveDate = (await fs.stat(archive)).mtimeMs;
   for (const file of expected) assert.ok(archiveDate >= (await fs.stat(path.join(root, file))).mtimeMs, `ASAR anterior a ${file}`);
   assert.deepEqual(sourceMetadata.build.electronLanguages, ['pt-BR', 'en-US']);
@@ -45,5 +46,5 @@ const root = path.join(__dirname, '..');
   const result = { executablePath: path.relative(root, executablePath), files, executableBytes: exe.length, sha256: crypto.createHash('sha256').update(exe).digest('hex'), asarSha256: crypto.createHash('sha256').update(await fs.readFile(archive)).digest('hex'), icon: { verifiedInExecutableResources: true, pngSizes: matched.icons.map(icon => icon.width || 256) }, locales, legacyPortable: portableStat ? { path: 'dist/BassBoost.exe', current: portableStat.mtimeMs >= archiveDate, verified: false } : null };
   await fs.mkdir(path.join(root, 'qa-artifacts'), { recursive: true });
   await fs.writeFile(path.join(root, 'qa-artifacts', 'package-results.json'), JSON.stringify(result, null, 2));
-  console.log('PASS: ASAR atual, 14 arquivos de runtime, fontes idênticas, ícone no EXE e somente dois idiomas.', JSON.stringify(result));
+  console.log(`PASS: ASAR atual, ${files.length} arquivos de runtime, fontes idênticas, ícone no EXE e somente dois idiomas.`,JSON.stringify(result));
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -4,8 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const { AudioController, ApoConfig, atomicWrite, includeSuffix, disableStockDemo, cleanSettings, DEFAULTS } = require('../system-audio');
-const math = require('../audio-math');
+const { AudioController, ApoConfig, atomicWrite, includeSuffix, disableStockDemo, cleanSettings, DEFAULTS } = require('../src/main/sistema/system-audio');
+const math = require('../src/shared/audio-math');
 const workRoot = path.join(__dirname, '.work');
 
 async function folder(t, beforeCleanup = async () => {}) {
@@ -460,7 +460,7 @@ test('energia: estado do processo principal é validado e aparece no status', as
 });
 
 test('saúde: memória segue o Gerenciador de Tarefas e detalhes são saneados', () => {
-  const health = require('../health');
+  const health = require('../src/main/health');
   const memory = health.memory();
   assert.ok(memory.percent >= 0 && memory.percent <= 100 && memory.totalMB > 0 && memory.usedMB + memory.freeMB <= memory.totalMB + 2);
   assert.equal(memory.level, memory.percent >= 90 ? 'critical' : memory.percent >= 80 ? 'high' : 'ok');

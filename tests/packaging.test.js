@@ -67,7 +67,7 @@ test('atalho temporário lê campos de volta e só escolhe pacote quando ASAR é
   await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ build: { files: ['main.js', 'package.json'] } }));
   await fs.writeFile(path.join(dir, 'node_modules/electron/dist/electron.exe'), 'MZ fixture');
   const invoke = async () => {
-    const { stdout } = await runFile(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(project, 'criar-atalho.ps1'), '-ProjectRoot', dir, '-DestinationDirectory', desktop, '-SkipRefresh', '-NoMarker'], { windowsHide: true, encoding: 'utf8', timeout: 20000 });
+    const { stdout } = await runFile(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(project, 'scripts', 'criar-atalho.ps1'), '-ProjectRoot', dir, '-DestinationDirectory', desktop, '-SkipRefresh', '-NoMarker'], { windowsHide: true, encoding: 'utf8', timeout: 20000 });
     const saved = JSON.parse(stdout.trim());
     assert.equal(saved.linkPath, path.join(desktop, 'Laquila Eventos.lnk'));
     assert.equal(saved.workingDirectory, dir);

@@ -14,8 +14,8 @@ app.setPath('userData', path.join(fixture, 'userData'));
 app.setPath('crashDumps', path.join(fixture, 'crashes'));
 app.disableHardwareAcceleration();
 const archive = path.join(root, 'dist/win-unpacked/resources/app.asar');
-const { AudioController, ApoConfig, WindowsVolumeBridge } = require(path.join(archive, 'system-audio.js'));
-const { decodeWav } = require(path.join(archive, 'ir-dsp.js'));
+const { AudioController, ApoConfig, WindowsVolumeBridge } = require(path.join(archive, 'src/main/sistema/system-audio.js'));
+const { decodeWav } = require(path.join(archive, 'src/main/sistema/ir-dsp.js'));
 let controller, bridge;
 const watchdog = setTimeout(() => { console.error('Timeout na verificação do ASAR.'); app.exit(1); }, 60000);
 app.whenReady().then(async () => {

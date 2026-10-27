@@ -5,9 +5,9 @@ const { createReadStream } = require('node:fs');
 const { Readable } = require('node:stream');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { atomicWrite } = require('./system-audio');
-const { cleanLoop } = require('./bpm');
-const { cleanAnalysis } = require('./analysis');
+const { atomicWrite } = require('./sistema/system-audio');
+const { cleanLoop } = require('../shared/bpm');
+const { cleanAnalysis } = require('../shared/analysis');
 
 // Formats Chromium decodes out of the box. WMA/AC3 are not supported by Electron.
 const EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus'];

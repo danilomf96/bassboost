@@ -1,5 +1,5 @@
 'use strict';
-const {test}=require('node:test');const assert=require('node:assert/strict');const {validateVst2PE}=require('../vst-validator');
+const {test}=require('node:test');const assert=require('node:assert/strict');const {validateVst2PE}=require('../src/main/sistema/vst-validator');
 function dll(machine=0x8664,name='VSTPluginMain'){
   const b=Buffer.alloc(2048);b.write('MZ');b.writeUInt32LE(128,0x3c);b.writeUInt32LE(0x4550,128);b.writeUInt16LE(machine,132);b.writeUInt16LE(1,134);b.writeUInt16LE(240,148);b.writeUInt16LE(0x2000,150);
   const optional=152;b.writeUInt16LE(0x20b,optional);b.writeUInt32LE(0x1000,optional+112);b.writeUInt32LE(128,optional+116);

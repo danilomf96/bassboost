@@ -8,7 +8,7 @@ if (!data || !path.resolve(data).startsWith(path.join(__dirname, '.work') + path
 app.setPath('userData', path.join(data, 'userData'));
 app.setPath('crashDumps', path.join(data, 'crashes'));
 app.disableHardwareAcceleration();
-const audio = require('../system-audio');
+const audio = require('../src/main/sistema/system-audio');
 const RealController = audio.AudioController;
 const mode = process.env.BASSBOOST_QA_MODE || 'ready';
 const configDir = path.join(data, 'config');
@@ -47,4 +47,4 @@ const startBlock = powerSaveBlocker.start.bind(powerSaveBlocker), stopBlock = po
 powerSaveBlocker.start = type => { const id = startBlock(type); global.__qaAwake.starts++; global.__qaAwake.active.add(id); return id; };
 powerSaveBlocker.stop = id => { global.__qaAwake.active.delete(id); return stopBlock(id); };
 app.whenReady().then(() => { require('electron').powerMonitor.isOnBatteryPower = () => global.__qaBattery === true; });
-require('../main');
+require('../src/main/main');

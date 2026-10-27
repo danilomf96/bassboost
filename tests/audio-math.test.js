@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const math = require('../audio-math');
+const math = require('../src/shared/audio-math');
 const near = (actual, expected, tolerance = 1e-5) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 test('knob angular: clique não salta, giro 90 graus, Shift e detent',()=>{
   const bass=math.createAngularDrag(6,0,18,0,-50),volume=math.createAngularDrag(44,0,200,0,-50);

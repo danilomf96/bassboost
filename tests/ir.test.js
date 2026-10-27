@@ -1,5 +1,5 @@
 'use strict';
-const {test}=require('node:test');const assert=require('node:assert/strict');const dsp=require('../ir-dsp');
+const {test}=require('node:test');const assert=require('node:assert/strict');const dsp=require('../src/main/sistema/ir-dsp');
 test('FFT ida/volta e pico conhecido do impulso e de dois taps',()=>{
   const re=Float64Array.from([1,2,3,4,5,6,7,8]),im=new Float64Array(8),original=Array.from(re);
   dsp.fft(re,im);dsp.fft(re,im,true);re.forEach((v,i)=>assert.ok(Math.abs(v-original[i])<1e-10));

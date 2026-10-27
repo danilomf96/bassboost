@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const bpm = require('../bpm');
+const bpm = require('../src/shared/bpm');
 
 // Synthetic track: kick on every beat, hi-hat on the off-beats, a little noise.
 function track(tempo, seconds, { offset = 0.137, rate = 22050, seed = 7 } = {}) {

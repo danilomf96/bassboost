@@ -3,8 +3,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { MusicLibrary, MAX_TRACKS, serveTrack } = require('../library');
-const analysis = require('../analysis');
+const { MusicLibrary, MAX_TRACKS, serveTrack } = require('../src/main/library');
+const analysis = require('../src/shared/analysis');
 const workRoot = path.join(__dirname, '.work');
 
 async function folder(t) {

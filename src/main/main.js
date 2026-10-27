@@ -3,7 +3,7 @@
 const { app, BrowserWindow, ipcMain, session, dialog, Tray, Menu, protocol, powerSaveBlocker, powerMonitor } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { AudioController } = require('./system-audio');
+const { AudioController } = require('./sistema/system-audio');
 const health = require('./health');
 const { MusicLibrary, EXTENSIONS, serveTrack } = require('./library');
 
@@ -20,8 +20,9 @@ let askingClose = null;
 let awake = null; // powerSaveBlocker id while the window is on screen
 // Windows paths are case-insensitive: Chromium reports the drive letter in upper case even when the app was started from "c:\...".
 const sameURL = (a, b) => a.toLowerCase() === b.toLowerCase();
-const pageURL = pathToFileURL(path.join(__dirname, 'index.html')).href;
-const allowedFiles = ['index.html', 'styles.css', 'app.js', 'pro-state.js', 'audio-math.js', 'bpm.js', 'analysis.js'].map(file => pathToFileURL(path.join(__dirname, file)).href);
+const root = path.join(__dirname, '..', '..');
+const pageURL = pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
+const allowedFiles = ['renderer/index.html', 'renderer/styles.css', 'renderer/app.js', 'shared/pro-state.js', 'shared/audio-math.js', 'shared/bpm.js', 'shared/analysis.js'].map(file => pathToFileURL(path.join(__dirname, '..', file)).href);
 
 // Music plays from laquila-media://track/<id>. Only files the user added to the playlist can be served.
 const MEDIA_PREFIX = 'laquila-media://track/';
@@ -175,7 +176,7 @@ else {
       title: 'Laquila Eventos', backgroundColor: '#101112', show: false,
       // The page draws its own two-colour title; Windows keeps the native minimise/maximise/close buttons.
       titleBarStyle: 'hidden', titleBarOverlay: { color: '#101112', symbolColor: '#c8cbc2', height: 32 },
-      icon: app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(__dirname, 'build', 'icon.ico'),
+      icon: app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(root, 'build', 'icon.ico'),
       autoHideMenuBar: true,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'), contextIsolation: true,
@@ -186,7 +187,7 @@ else {
       }
     });
     window.setMenu(null);
-    tray = new Tray(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(__dirname, 'build', 'icon.ico'));
+    tray = new Tray(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(root, 'build', 'icon.ico'));
     tray.setToolTip('Laquila Eventos — clique para abrir');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Abrir Laquila Eventos', click: showWindow },
@@ -227,7 +228,7 @@ else {
     window.webContents.on('will-redirect', event => event.preventDefault());
     window.webContents.on('will-attach-webview', event => event.preventDefault());
     window.once('ready-to-show', () => window.show());
-    window.loadFile(path.join(__dirname, 'index.html'));
+    window.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   }).catch(error => {
     dialog.showErrorBox('Laquila Eventos', `Não foi possível abrir o programa.\n${error.message}`);
     app.quit();

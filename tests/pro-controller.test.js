@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs/promises');const path=require('node:path');
-const {AudioController,ApoConfig,atomicWrite}=require('../system-audio');const {IRStore}=require('../ir-store');const {defaults}=require('../pro-state');
+const {AudioController,ApoConfig,atomicWrite}=require('../src/main/sistema/system-audio');const {IRStore}=require('../src/main/sistema/ir-store');const {defaults}=require('../src/shared/pro-state');
 const root=path.join(__dirname,'.work');
 async function fixture(t,{config='Preamp: -6 dB\r\nInclude: bassboost.txt\r\n',savedPro,bridge}={}){
   await fs.mkdir(root,{recursive:true});const dir=await fs.mkdtemp(path.join(root,'pro-')),configDir=path.join(dir,'config'),userData=path.join(dir,'user');
@@ -61,8 +61,8 @@ test('IR preparada mas config não commitada nunca apaga a IR anterior em uso',a
   await store.cleanup();await fs.access(path.join(configDir,a.ir.relativePath));await assert.rejects(fs.access(path.join(configDir,b.ir.relativePath)),{code:'ENOENT'});
 });
 test('ponte fica abaixo do limite EncodedCommand e libera GetMixFormat sem stream',async()=>{
-  const script=await fs.readFile(path.join(__dirname,'..','volume-bridge.ps1'),'utf8');// The script goes through stdin; only the fixed loader is on the command line, whatever the bridge size.
-  const {BRIDGE_LOADER}=require('../system-audio');assert.ok(Buffer.from(BRIDGE_LOADER,'utf16le').toString('base64').length<4000,'comando de lançamento deve ficar bem abaixo de 32767 caracteres');
+  const script=await fs.readFile(path.join(__dirname,'..','src','main','sistema','volume-bridge.ps1'),'utf8');// The script goes through stdin; only the fixed loader is on the command line, whatever the bridge size.
+  const {BRIDGE_LOADER}=require('../src/main/sistema/system-audio');assert.ok(Buffer.from(BRIDGE_LOADER,'utf16le').toString('base64').length<4000,'comando de lançamento deve ficar bem abaixo de 32767 caracteres');
   assert.doesNotMatch(BRIDGE_LOADER,/FromBase64String\('/,'o script não viaja na linha de comando');
   assert.match(script,/Marshal\.FreeCoTaskMem\(format\)/);assert.match(script,/GetMixFormat\(out format\)/);assert.doesNotMatch(script,/\.Initialize\(/);
 });
