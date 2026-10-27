@@ -1,11 +1,12 @@
 'use strict';
 
 (() => {
-  const $ = id => document.getElementById(id);
-  const api = window.bassboost;
+  const L = window.Laquila;
+  const { $, api, elements, notify, setAlert } = L;
+  const { refresh: refreshHealth, setStageExclusive, STAGE_EXCLUSIVE_KEY } = L.healthPanel;
+  const LoopEngine = window.LaquilaLoopEngine;
   const math = window.BassBoostMath;
   const proState = window.BassBoostPro;
-  const elements = Object.fromEntries(['appShell', 'bassKnob', 'volumeKnob', 'bassValue', 'volumeValue', 'bassHint', 'volumeHint', 'boostBadge', 'statusIndicator', 'statusText', 'setupButton', 'responseCanvas', 'responsePlot', 'curveState', 'bypassButton', 'fadeInButton', 'fadeOutButton', 'fadeInDuration', 'fadeInLevel', 'fadeOutDuration', 'presenterButton', 'presenterDuration', 'presenterLevel', 'ramChip', 'ramValue', 'browserGuardToggle', 'protectionToggle', 'notification', 'setupOverlay', 'setupMissing', 'setupPermission', 'setupTitle', 'setupDescription', 'setupFootnote', 'setupError', 'retryButton', 'permissionButton', 'continueButton'].map(id => [id, $(id)]));
   let status = null;
   const optimistic = new Map();
   const optimisticPro = new Map();
@@ -15,41 +16,11 @@
   let lastApoState = '';
   let restoreFocus = null;
   let polling = false;
-  let notificationTimer;
   let notifiedError = '';
   let drawing = false;
+  L.update = update;
+  L.getStatus = () => status;
 
-  function notify(message, kind = 'error', persistent = false) {
-    clearTimeout(notificationTimer);
-    elements.notification.textContent = message;
-    elements.notification.dataset.kind = kind;
-    elements.notification.hidden = !message;
-    if (message && !persistent) notificationTimer = setTimeout(() => { elements.notification.hidden = true; }, 6500);
-  }
-  // Event-safety alerts stay until their cause is gone; a warning (battery) can be hidden until it happens again.
-  const alerts = new Map(), hiddenAlerts = new Set();
-  let alertsShown = '';
-  function setAlert(key, message, kind = 'error') {
-    if (message) alerts.set(key, { message, kind });
-    else { alerts.delete(key); hiddenAlerts.delete(key); }
-    const visible = [...alerts].filter(([name]) => !hiddenAlerts.has(name)).sort(([, a], [, b]) => (a.kind === 'warn') - (b.kind === 'warn')); // errors first
-    const signature = JSON.stringify(visible);
-    if (signature === alertsShown) return;
-    alertsShown = signature;
-    const box = $('alerts');
-    box.replaceChildren(...visible.map(([name, alert]) => {
-      const item = document.createElement('p');
-      item.dataset.kind = alert.kind; item.textContent = alert.message;
-      if (alert.kind === 'warn') {
-        const hide = document.createElement('button'); hide.type = 'button'; hide.className = 'text-button'; hide.textContent = 'Ocultar';
-        hide.addEventListener('click', () => { hiddenAlerts.add(name); setAlert(name, alert.message, alert.kind); });
-        item.append(hide);
-      }
-      return item;
-    }));
-    box.hidden = !visible.length;
-    elements.appShell.style.setProperty('--alerts-height', box.hidden ? '0px' : `${box.offsetHeight + 6}px`);
-  }
   function viewState() {
     const view = { ...status, pro: { ...proState.defaults(), ...status?.pro } };
     for (const [key, value] of optimistic) view[key] = value;
@@ -613,238 +584,8 @@
     canvas.setAttribute('aria-label', view.bypass ? 'Resposta plana em bypass: zero decibéis em todas as frequências.' : `Simulação do EQ e preamp em ${sampleRate / 1000} quilohertz, até ${Math.round(maxFrequency)} hertz. Grave mais ${view.bass} decibéis; pré-amplificador ${totalPreamp} decibéis. A curva não inclui a resposta da sala nem mede o áudio real.`);
   }
 
-  // Saúde do PC: RAM sempre visível no cabeçalho; detalhes e fontes de som só com a aba aberta.
-  const health = { memory: null, details: null, audio: null, audioError: '', error: '', at: 0 };
-  let healthBusy = false;
-  const gigabytes = mb => (mb / 1024).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const healthOpen = () => !$('healthPanel').hidden;
-  function listItem(list, name, tag, tagClass = '') {
-    const item = document.createElement('li');
-    const label = document.createElement('span'); label.textContent = name; item.append(label);
-    if (tag) { const mark = document.createElement('span'); mark.className = 'tag ' + tagClass; mark.textContent = tag; item.append(mark); }
-    list.append(item);
-  }
-  function renderHealth() {
-    const memory = health.memory;
-    if (memory) {
-      elements.ramChip.dataset.level = memory.level;
-      elements.ramValue.textContent = memory.percent + '%';
-      elements.ramChip.title = `RAM: ${gigabytes(memory.usedMB)} de ${gigabytes(memory.totalMB)} GB em uso, ${gigabytes(memory.freeMB)} GB livres. Clique para abrir Saúde do PC.`;
-    }
-    if (!healthOpen()) return;
-    const verdict = $('healthVerdict');
-    if (memory) {
-      verdict.dataset.level = memory.level;
-      verdict.textContent = { ok: 'Saudável', high: 'RAM alta', critical: 'RAM crítica' }[memory.level];
-      $('ramMeter').dataset.level = memory.level;
-      $('ramMeter').setAttribute('aria-valuenow', String(memory.percent));
-      $('ramMeterFill').style.width = memory.percent + '%';
-      $('ramDetail').textContent = `${memory.percent}% em uso · ${gigabytes(memory.usedMB)} de ${gigabytes(memory.totalMB)} GB · ${gigabytes(memory.freeMB)} GB livres ${health.details ? ` · este app usa ${health.details.appMB} MB` : ''}`;
-      $('ramAdvice').textContent = { ok: 'Memória confortável para o evento.', high: 'Pouca folga. Feche navegadores, editores e outros programas que não vai usar no evento.', critical: 'Risco de travar o som. Feche programas antes de começar.' }[memory.level];
-    }
-    const processes = $('topProcesses'); processes.replaceChildren();
-    if (health.details) for (const item of health.details.processes) listItem(processes, item.count > 1 ? `${item.name} ×${item.count}` : item.name, `${item.mb.toLocaleString('pt-BR')} MB`);
-    else listItem(processes, 'Lendo processos...', '');
-    if (health.details) {
-      const { soundEvents, soundEventsChecked, startup } = health.details;
-      $('soundScheme').textContent = soundEvents === 0 ? 'Sons do sistema desligados (esquema "Sem sons").' : `${soundEvents} de ${soundEventsChecked} eventos do Windows ainda tocam som (avisos, erros, USB). Para o evento: Configurações › Sistema › Som › Mais configurações de som › aba Sons › Esquema "Sem sons".`;
-      $('startupList').textContent = startup.length ? `Iniciam com o Windows: ${startup.join(', ')}.` : 'Nenhum programa de inicialização encontrado.';
-    }
-    $('audioDevice').textContent = health.audio ? (health.audio.deviceName || 'Saída padrão sem nome') : (health.audioError || 'Lendo saída...');
-    if (status) {
-      $('cableState').textContent = { plugged: 'Cabo do P2: conectado.', unplugged: 'Cabo do P2: DESCONECTADO. Confira o cabo.', unknown: 'Cabo do P2: nenhum cabo detectado nesta saída. Com o cabo plugado, o app avisa se ele sair.' }[status.cable];
-      $('powerState').textContent = `${status.power.onBattery ? 'Na bateria: ligue o carregador.' : 'Na tomada.'} ${status.power.awake ? 'A tela fica ligada enquanto a janela do app estiver aberta.' : 'Com o app na bandeja, a tela pode apagar.'}`;
-    }
-    const sessions = $('audioSessions'); sessions.replaceChildren();
-    if (health.audio) {
-      const live = item => item.active && item.peak > 0.01;
-      const ordered = [...health.audio.sessions].sort((a, b) => Number(live(b)) - Number(live(a)));
-      for (const item of ordered) listItem(sessions, item.name, [live(item) ? 'tocando' : item.active ? 'aberto' : 'inativo', item.muted ? 'mudo' : '', item.browser ? 'navegador' : ''].filter(Boolean).join(' · '), live(item) && !item.muted ? 'is-live' : item.muted ? 'is-muted' : '');
-      if (!ordered.length) listItem(sessions, 'Nenhum aplicativo com som aberto.', '');
-    }
-    $('healthUpdated').textContent = health.error ? health.error : health.at ? `Atualizado às ${new Date(health.at).toLocaleTimeString('pt-BR')} · a cada 3 s com esta aba aberta.` : '';
-  }
-  async function refreshHealth(full = false, force = false) {
-    if (!api || healthBusy) return;
-    healthBusy = true;
-    try {
-      const result = await api.getHealth(full ? { details: true, force } : undefined);
-      health.memory = result.memory;
-      if (result.details) health.details = result.details;
-      health.error = '';
-      if (full) {
-        try { health.audio = await api.getAudio(); health.audioError = ''; }
-        catch (error) { health.audio = null; health.audioError = error.message; }
-      }
-      health.at = Date.now();
-    } catch (error) { health.error = error.message; }
-    finally { healthBusy = false; }
-    renderHealth();
-  }
-  elements.ramChip.addEventListener('click', () => { $('tabHealth').click(); $('tabHealth').focus(); });
-  $('tabHealth').addEventListener('click', () => { requestAnimationFrame(() => refreshHealth(true)); });
-  $('healthRefresh').addEventListener('click', () => refreshHealth(true, true));
-  elements.browserGuardToggle.addEventListener('click', async () => {
-    try { update(await api.setBrowserGuard(elements.browserGuardToggle.getAttribute('aria-checked') !== 'true')); refreshHealth(true); }
-    catch (error) { notify(error.message); }
-  });
-  // Palco exclusivo is remembered, so an event PC opens with the stage already protected (the header chip shows it).
-  const STAGE_EXCLUSIVE_KEY = 'bassboost.palco.exclusivo';
-  async function setStageExclusive(value) {
-    try {
-      update(await api.setStageExclusive(value));
-      try { localStorage.setItem(STAGE_EXCLUSIVE_KEY, String(value)); } catch {}
-      refreshHealth(healthOpen());
-    } catch (error) { notify(error.message); }
-  }
-  $('stageExclusiveToggle').addEventListener('click', () => setStageExclusive($('stageExclusiveToggle').getAttribute('aria-checked') !== 'true'));
-  $('stageChip').addEventListener('click', () => { $('tabHealth').click(); $('tabHealth').focus(); });
-  setInterval(() => { if (api && !document.hidden) refreshHealth(healthOpen()); }, 3000);
 
 
-  // Motor de loop: decodifica a música inteira uma vez e toca pelo Web Audio, então o loop volta na amostra exata.
-  // Expõe a mesma interface do <audio> (play, pause, currentTime, duration, volume, eventos) para o resto do player.
-  class LoopEngine extends EventTarget {
-    constructor() {
-      super();
-      this.context = null; this.buffer = null; this.trackId = ''; this.source = null; this.loading = null;
-      this.anchor = { time: 0, pos: 0 }; this.isPaused = true; this.level = 1; this.sinkId = '';
-      this.loop = { start: 0, end: 0, enabled: false }; this.region = null; this.timer = 0;
-    }
-    emit(name) { this.dispatchEvent(new Event(name)); }
-    ensureContext() {
-      if (this.context) return this.context;
-      this.context = new AudioContext({ latencyHint: 'playback' });
-      this.gain = new GainNode(this.context, { gain: this.level });
-      this.gain.connect(this.context.destination);
-      const analyser = new AnalyserNode(this.context, { fftSize: 4096, smoothingTimeConstant: 0.72, minDecibels: -90, maxDecibels: -18 });
-      this.meter = { context: this.context, analyser, data: new Uint8Array(analyser.frequencyBinCount) };
-      if (this.sinkId && this.context.setSinkId) this.context.setSinkId(this.sinkId).catch(() => {});
-      return this.context;
-    }
-    async setSinkId(id) { this.sinkId = id; if (this.context?.setSinkId) await this.context.setSinkId(id); }
-    get paused() { return this.isPaused; }
-    get duration() { return this.buffer ? this.buffer.duration : NaN; }
-    get volume() { return this.level; }
-    set volume(value) { this.level = value; if (this.gain) this.gain.gain.setTargetAtTime(value, this.context.currentTime, 0.01); }
-    get currentTime() { return this.position(); }
-    set currentTime(value) { this.seek(value); }
-    load(url, id) {
-      if (this.trackId === id && (this.buffer || this.loading)) return this.loading || Promise.resolve();
-      this.unload();
-      this.trackId = id;
-      const loading = (async () => {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error('arquivo indisponível');
-        const data = await response.arrayBuffer();
-        const buffer = await this.ensureContext().decodeAudioData(data);
-        if (this.trackId !== id) return;
-        this.buffer = buffer; this.region = null; this.anchor = { time: 0, pos: 0 };
-        this.applyCrossfade();
-        this.emit('loadedmetadata');
-      })();
-      this.loading = loading;
-      loading.catch(() => { if (this.trackId === id) this.trackId = ''; }).finally(() => { if (this.loading === loading) this.loading = null; });
-      return loading;
-    }
-    unload() {
-      const wasPlaying = !this.isPaused;
-      this.stopSource(); this.stopTimer();
-      this.isPaused = true; this.buffer = null; this.region = null; this.trackId = ''; this.loading = null;
-      this.anchor = { time: 0, pos: 0 };
-      if (wasPlaying) this.emit('pause');
-    }
-    position() {
-      if (!this.buffer) return 0;
-      if (this.isPaused || !this.source) return this.anchor.pos;
-      let pos = this.anchor.pos + (this.context.currentTime - this.anchor.time);
-      const { start, end } = this.loop;
-      if (this.source.loop && this.anchor.pos < end && pos >= end) pos = start + (pos - start) % (end - start);
-      return Math.min(pos, this.buffer.duration);
-    }
-    startSource() {
-      const source = new AudioBufferSourceNode(this.context, { buffer: this.buffer });
-      const { start, end, enabled } = this.loop;
-      const offset = Math.min(this.anchor.pos, this.buffer.duration);
-      source.loopStart = start; source.loopEnd = end;
-      source.loop = enabled && end > start && offset < end;
-      source.connect(this.gain); source.connect(this.meter.analyser);
-      source.onended = () => {
-        if (this.source !== source) return;
-        this.source = null; this.isPaused = true; this.anchor = { time: 0, pos: this.buffer.duration };
-        this.stopTimer(); this.emit('pause'); this.emit('ended');
-      };
-      source.start(0, offset);
-      this.anchor = { time: this.context.currentTime, pos: offset };
-      this.source = source;
-    }
-    stopSource() {
-      if (!this.source) return;
-      const source = this.source;
-      this.source = null; source.onended = null;
-      try { source.stop(); } catch {}
-      source.disconnect();
-    }
-    async play() {
-      if (this.loading) await this.loading;
-      if (!this.buffer) throw new DOMException('Nenhuma música carregada.', 'NotSupportedError');
-      await this.ensureContext().resume();
-      if (!this.isPaused) return;
-      if (this.anchor.pos >= this.buffer.duration - 0.005) this.anchor = { time: 0, pos: 0 };
-      this.isPaused = false;
-      this.startSource();
-      this.timer = setInterval(() => this.emit('timeupdate'), 100);
-      this.emit('play'); this.emit('playing');
-    }
-    pause() {
-      if (this.isPaused) return;
-      this.anchor = { time: 0, pos: this.position() };
-      this.isPaused = true;
-      this.stopSource(); this.stopTimer();
-      this.emit('pause');
-    }
-    stopTimer() { clearInterval(this.timer); this.timer = 0; }
-    seek(value) {
-      if (!this.buffer) return;
-      const pos = Math.max(0, Math.min(value, this.buffer.duration));
-      if (this.isPaused) this.anchor = { time: 0, pos };
-      else { this.stopSource(); this.anchor = { time: 0, pos }; this.startSource(); }
-      this.emit('timeupdate');
-    }
-    setLoop(loop) {
-      const pos = this.position();
-      const moved = loop.start !== this.loop.start || loop.end !== this.loop.end;
-      this.loop = { ...loop };
-      if (moved) this.applyCrossfade();
-      if (!this.source) return;
-      const reenter = loop.enabled && pos >= loop.end;
-      if (moved || reenter) {
-        // New points need a new source (it holds its own copy of the buffer); re-entering a passed loop jumps to its start.
-        this.stopSource(); this.anchor = { time: 0, pos: reenter ? loop.start : pos }; this.startSource();
-      } else {
-        this.anchor = { time: this.context.currentTime, pos };
-        this.source.loop = loop.enabled && loop.end > loop.start;
-      }
-    }
-    // 4 ms crossfade at the loop start, blended with what follows the loop end, so the wrap never clicks.
-    applyCrossfade() {
-      const buffer = this.buffer;
-      if (!buffer) return;
-      if (this.region) { this.region.data.forEach((samples, channel) => buffer.getChannelData(channel).set(samples, this.region.index)); this.region = null; }
-      const { start, end } = this.loop, rate = buffer.sampleRate;
-      const size = Math.round(rate * 0.004), from = Math.round(start * rate), to = Math.round(end * rate);
-      if (!(end > start) || to - from < size * 4 || to + size > buffer.length) return;
-      this.region = { index: from, data: [] };
-      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-        const samples = buffer.getChannelData(channel);
-        this.region.data.push(samples.slice(from, from + size));
-        for (let i = 0; i < size; i++) {
-          const angle = (i + 0.5) / size * Math.PI / 2;
-          samples[from + i] = samples[from + i] * Math.sin(angle) + samples[to + i] * Math.cos(angle);
-        }
-      }
-    }
-  }
 
   // Player: toca as músicas da playlist por laquila-media:// sem carregar o arquivo inteiro na memória.
   // Músicas com loop marcado vão para o LoopEngine; as demais continuam no <audio>.

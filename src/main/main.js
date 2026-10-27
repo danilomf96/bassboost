@@ -22,7 +22,7 @@ let awake = null; // powerSaveBlocker id while the window is on screen
 const sameURL = (a, b) => a.toLowerCase() === b.toLowerCase();
 const root = path.join(__dirname, '..', '..');
 const pageURL = pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
-const allowedFiles = ['renderer/index.html', 'renderer/styles.css', 'renderer/app.js', 'shared/pro-state.js', 'shared/audio-math.js', 'shared/bpm.js', 'shared/analysis.js'].map(file => pathToFileURL(path.join(__dirname, '..', file)).href);
+const allowedFiles = ['renderer/index.html', 'renderer/styles.css', 'renderer/js/core.js', 'renderer/js/loop-engine.js', 'renderer/js/health.js', 'renderer/js/app.js', 'shared/pro-state.js', 'shared/audio-math.js', 'shared/bpm.js', 'shared/analysis.js'].map(file => pathToFileURL(path.join(__dirname, '..', file)).href);
 
 // Music plays from laquila-media://track/<id>. Only files the user added to the playlist can be served.
 const MEDIA_PREFIX = 'laquila-media://track/';

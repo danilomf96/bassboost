@@ -172,7 +172,11 @@ src/shared/                          lógica pura, usada pelo Node e pela interf
   pro-state.js, audio-math.js          validação, EQ e matemática dos knobs
   bpm.js, analysis.js                  BPM e loop, análise das músicas
 src/renderer/                        interface em pt-BR
-  index.html, styles.css, app.js
+  index.html, styles.css
+  js/core.js                          DOM, ponte com o main, mensagens e alertas (window.Laquila)
+  js/loop-engine.js                    motor de loop em Web Audio
+  js/health.js                         Saúde do PC, chip de RAM e Palco exclusivo
+  js/app.js                            knobs, EQ, canais, ambientes e player (a dividir nos decks)
 build/icon.ico                       sete imagens PNG, 16 a 256 px
 scripts/                             gerar-icone, build, install-electron e criar-atalho.ps1
 iniciar.bat                          abertura (na raiz, para dar duplo clique)
