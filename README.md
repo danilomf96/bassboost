@@ -185,6 +185,7 @@ src/main/                            processo principal (Electron, Node)
 src/shared/                          lógica pura, usada pelo Node e pela interface (UMD)
   pro-state.js, audio-math.js          validação, EQ e matemática dos knobs
   bpm.js, analysis.js                  BPM e loop, análise das músicas
+  mix-math.js                          EQ por deck (3 bandas, kill) e curva do crossfader
 src/renderer/                        interface em pt-BR
   index.html, styles.css
   js/core.js                          DOM, ponte com o main, mensagens e alertas (window.Laquila)

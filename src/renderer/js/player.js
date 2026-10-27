@@ -17,7 +17,8 @@
     deck.preload = 'metadata';
     deck.crossOrigin = 'anonymous'; // Required to route the audio through Web Audio (see laquila-media CORS headers).
   }
-  for (const media of [...decks, loopEngine]) mixer.attach(media);
+  decks.forEach((deck, i) => mixer.attach(deck, i ? 'b' : 'a'));
+  mixer.attach(loopEngine);
   mixer.onProblem = stopped => setAlert('mixer', stopped ? 'A saída de áudio do player parou e não voltou sozinha. Escolha a saída do palco de novo ou reinicie o programa.' : '');
   const trackURL = track => 'laquila-media://track/' + encodeURIComponent(track.id);
   const clock = seconds => Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
@@ -185,8 +186,9 @@
     snapshot: () => ({
       context: mixer.context.state,
       level: Number(mixer.master.gain.value.toFixed(3)),
+      crossfader: mixer.crossfader,
       transition: mix.transition ? (mix.transition.ramping ? 'cruzando' : 'carregando') : '',
-      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), time: Number((engine.currentTime || 0).toFixed(2)) }))
+      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), crossfade: Number(mixer.strips.get(engine).crossfade.gain.value.toFixed(3)), eq: mixer.strips.get(engine).bands, time: Number((engine.currentTime || 0).toFixed(2)) }))
     })
   });
   Object.assign(P, { mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex });

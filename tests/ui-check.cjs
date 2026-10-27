@@ -382,6 +382,27 @@ async function scenario(mode, action, prepare) {
       await page.evaluate(() => window.Laquila.player.mixer.context.suspend());
       await page.waitForFunction(() => window.laquilaMix.snapshot().context === 'running', null, { timeout: 5000 });
       assert.equal(await page.locator('#alerts p').count(), 0, 'sem alerta quando o contexto volta sozinho');
+      // Mixer: EQ por deck e crossfader são neutros por padrão e agem no som que vai ao analisador. The 3 s fixture repeats meanwhile.
+      await page.evaluate(() => { window.Laquila.player.decks[0].loop = true; });
+      const neutral = await page.evaluate(() => window.laquilaMix.snapshot());
+      assert.equal(neutral.crossfader, 0.5);
+      for (const deck of neutral.decks.filter(item => item.deck !== 'loop')) {
+        assert.equal(deck.crossfade, 1, `crossfader neutro no deck ${deck.deck}`);
+        for (const band of Object.values(deck.eq)) assert.deepEqual(band, { db: 0, kill: false });
+      }
+      const level = () => page.evaluate(() => { const { analyser, context } = window.Laquila.player.mixer; const data = new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(data); return data[Math.round(440 / (context.sampleRate / analyser.fftSize))]; });
+      const settled = async wanted => { for (let i = 0; i < 80; i++) { const value = await level(); if (wanted(value)) return value; await page.waitForTimeout(50); } throw new Error('o analisador não chegou ao nível esperado: ' + await level()); };
+      const flat = await settled(value => value > 40);
+      await page.evaluate(() => window.Laquila.player.mixer.setCrossfader(1));
+      await settled(value => value === 0);
+      assert.equal((await page.evaluate(() => window.laquilaMix.snapshot())).decks[0].crossfade, 0, 'crossfader todo em B corta o deck A');
+      await page.evaluate(() => window.Laquila.player.mixer.setCrossfader(0.5));
+      await settled(value => value > 40);
+      await page.evaluate(() => { const { mixer, decks } = window.Laquila.player; mixer.setEq(decks[0], 'mid', 0, true); });
+      await settled(value => value < flat - 8);
+      assert.equal((await page.evaluate(() => window.laquilaMix.snapshot())).decks[0].eq.mid.kill, true);
+      await page.evaluate(() => { const { mixer, decks } = window.Laquila.player; mixer.setEq(decks[0], 'mid', 0, false); decks[0].loop = false; });
+      await settled(value => value > flat - 8);
       await page.locator('#seekBar').evaluate(input => { input.value = '500'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
       const seeked = await page.evaluate(() => new Promise(resolve => setTimeout(() => resolve(document.getElementById('timeCurrent').textContent), 200)));
       assert.match(seeked, /^0:0[1-2]$/, 'busca no meio da música (range): ' + seeked);

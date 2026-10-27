@@ -1,32 +1,55 @@
 'use strict';
 
-// Mixer: o grafo de áudio único do player. Cada fonte (um <audio> ou o LoopEngine) entra por um fader, os faders somam num
-// barramento e o volume do player fica depois dele:
-//   <audio> ─ MediaElementSource ─ fader ─┐
-//   LoopEngine ─────────────────── fader ─┴─ barramento ─┬─ volume do player ─ saída do palco
-//                                                        └─ analisador (espectro)
+// Mixer: o grafo de áudio único do player. Cada fonte (um <audio> ou o LoopEngine) tem uma faixa: EQ de três bandas, o corte do
+// crossfader e o fader (o cruzamento automático da Troca suave). As faixas somam num barramento e o volume do player fica depois:
+//   <audio> ─ MediaElementSource ─ EQ ─ crossfader ─ fader ─┐
+//   LoopEngine ──────────────────── EQ ─ crossfader ─ fader ─┴─ barramento ─┬─ volume do player ─ limitador ─ saída do palco
+//                                                                          └─ analisador (espectro)
 // O analisador vem antes do volume do player: o espectro continua aceso com o volume em 0. A pré-escuta não passa por aqui.
+// Tudo começa neutro (EQ em 0 dB, crossfader no centro): com os controles parados o som é o do arquivo.
 (() => {
+  const math = window.BassBoostMix;
   class Mixer {
     constructor() {
       this.context = new AudioContext({ latencyHint: 'playback' });
       this.bus = new GainNode(this.context);
       this.master = new GainNode(this.context);
+      // Proteção do palco: só age acima de -1 dBFS, onde o EQ com ganho ou duas músicas somadas podem estourar a saída.
+      this.limiter = new DynamicsCompressorNode(this.context, { threshold: -1, knee: 0, ratio: 20, attack: 0.002, release: 0.12 });
       this.analyser = new AnalyserNode(this.context, { fftSize: 4096, smoothingTimeConstant: 0.72, minDecibels: -90, maxDecibels: -18 });
-      this.bus.connect(this.master); this.master.connect(this.context.destination);
+      this.bus.connect(this.master); this.master.connect(this.limiter); this.limiter.connect(this.context.destination);
       this.bus.connect(this.analyser);
-      this.faders = new Map();
+      this.faders = new Map(); this.strips = new Map(); this.crossfader = 0.5;
       this.onProblem = null; // (parou: boolean) => void, ligado pelo player
       this.wasRunning = false; this.recovery = 0;
       this.context.addEventListener('statechange', () => this.watch());
     }
-    // O <audio> passa a tocar pelo grafo (a saída dele é a do contexto); o LoopEngine toca direto no fader, em engine.output.
-    attach(media) {
+    // O <audio> passa a tocar pelo grafo (a saída dele é a do contexto); o LoopEngine toca direto na entrada da faixa, em
+    // engine.output. side ('a' ou 'b') liga a faixa ao crossfader; sem side (o loop) o crossfader não age.
+    attach(media, side = null) {
       const fader = new GainNode(this.context);
-      fader.connect(this.bus);
-      if (media instanceof HTMLMediaElement) this.context.createMediaElementSource(media).connect(fader);
-      else media.output = fader;
+      const crossfade = new GainNode(this.context);
+      const eq = math.EQ_BANDS.map(band => new BiquadFilterNode(this.context, { type: band.type, frequency: band.frequency, Q: band.q, gain: 0 }));
+      eq.slice(1).reduce((from, to) => { from.connect(to); return to; }, eq[0]).connect(crossfade);
+      crossfade.connect(fader); fader.connect(this.bus);
+      if (media instanceof HTMLMediaElement) this.context.createMediaElementSource(media).connect(eq[0]);
+      else media.output = eq[0];
       this.faders.set(media, fader);
+      this.strips.set(media, { side, eq, crossfade, bands: Object.fromEntries(math.EQ_BANDS.map(band => [band.id, { db: 0, kill: false }])) });
+    }
+    // EQ de uma faixa: db de -24 a +6 e kill (corta a banda por inteiro, sem perder o valor escolhido).
+    setEq(media, bandId, db, kill = false) {
+      const index = math.EQ_BANDS.findIndex(band => band.id === bandId);
+      const strip = this.strips.get(media);
+      if (index < 0 || !strip) throw new Error('Banda de EQ inválida.');
+      strip.bands[bandId] = { db: math.clampEqDb(db), kill: Boolean(kill) };
+      strip.eq[index].gain.value = math.eqBandDb(db, kill);
+    }
+    // 0 = só o deck A, 1 = só o deck B, 0,5 = os dois inteiros (curva em mix-math.js).
+    setCrossfader(position) {
+      this.crossfader = Number.isFinite(position) ? Math.max(0, Math.min(1, position)) : 0.5;
+      const gains = math.crossfaderGains(this.crossfader);
+      for (const strip of this.strips.values()) if (strip.side) strip.crossfade.gain.value = gains[strip.side];
     }
     // Níveis valem na hora, como o volume do <audio> valia: sem rampa, sem sopro no começo de uma música com o volume em 0.
     setFader(media, value) { this.faders.get(media).gain.value = value; }
