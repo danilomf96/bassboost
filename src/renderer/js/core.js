@@ -39,5 +39,12 @@
     box.hidden = !visible.length;
     elements.appShell.style.setProperty('--alerts-height', box.hidden ? '0px' : `${box.offsetHeight + 6}px`);
   }
-  window.Laquila = { $, api, elements, notify, setAlert };
+  // Select cuja escolha fica guardada no navegador; se o valor guardado não existe mais, vale o padrão.
+  function rememberedSelect(select, key, fallback) {
+    let saved = null;
+    try { saved = localStorage.getItem(key); } catch {}
+    select.value = [...select.options].some(option => option.value === saved) ? saved : fallback;
+    select.addEventListener('change', () => { try { localStorage.setItem(key, select.value); } catch {} });
+  }
+  window.Laquila = { $, api, elements, notify, setAlert, rememberedSelect };
 })();

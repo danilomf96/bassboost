@@ -34,7 +34,7 @@
       "src/main/main.js", "src/main/preload.js", "src/main/library.js", "src/main/health.js",
       "src/main/sistema/system-audio.js", "src/main/sistema/volume-bridge.ps1", "src/main/sistema/ir-dsp.js", "src/main/sistema/ir-worker.js", "src/main/sistema/ir-store.js", "src/main/sistema/vst-validator.js",
       "src/shared/audio-math.js", "src/shared/bpm.js", "src/shared/analysis.js", "src/shared/pro-state.js",
-      "src/renderer/index.html", "src/renderer/styles.css", "src/renderer/js/core.js", "src/renderer/js/loop-engine.js", "src/renderer/js/health.js", "src/renderer/js/profile.js", "src/renderer/js/app.js", "package.json"
+      "src/renderer/index.html", "src/renderer/styles.css", "src/renderer/js/core.js", "src/renderer/js/loop-engine.js", "src/renderer/js/health.js", "src/renderer/js/profile.js", "src/renderer/js/player.js", "src/renderer/js/playlist.js", "src/renderer/js/spectrum.js", "src/renderer/js/outputs.js", "src/renderer/js/loop-editor.js", "src/renderer/js/app.js", "package.json"
     ],
     "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "signExecutable": false, "icon": "build/icon.ico" },
     "portable": { "artifactName": "BassBoost.exe", "requestExecutionLevel": "user" }

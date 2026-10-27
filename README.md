@@ -191,7 +191,12 @@ src/renderer/                        interface em pt-BR
   js/loop-engine.js                    motor de loop em Web Audio
   js/health.js                         Saúde do PC, chip de RAM e Palco exclusivo
   js/profile.js                        perfis (Player, Eventos, Pro) e modo mini
-  js/app.js                            knobs, EQ, canais, ambientes e player (a dividir nos decks)
+  js/player.js                         decks (dois <audio> e o LoopEngine), Troca suave e transporte (L.player)
+  js/playlist.js                       lista de músicas, progresso e análise em segundo plano
+  js/spectrum.js                       espectro do deck ativo
+  js/outputs.js                        saídas do palco e do fone, pré-escuta
+  js/loop-editor.js                    editor do loop da música atual
+  js/app.js                            knobs, EQ, canais, ambientes e preparação do APO
 build/icon.ico                       sete imagens PNG, 16 a 256 px
 scripts/                             gerar-icone, build, install-electron e criar-atalho.ps1
 iniciar.bat                          abertura (na raiz, para dar duplo clique)

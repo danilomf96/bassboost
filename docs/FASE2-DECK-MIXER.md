@@ -1,0 +1,62 @@
+# Fase 2 — Deck + Mixer (desenho para validar)
+
+## Ponto de partida (já existe no `app.js`)
+
+- Dois `<audio>` (`decks`) mais o `LoopEngine` (outro `AudioContext`, só para músicas com loop) e o cruzamento em potência igual (`playIndex`, `settle`, `mix.gains`).
+- O volume do palco é o `.volume` de cada elemento. A saída vai por `setSinkId` direto no `<audio>` e no contexto do `LoopEngine`.
+- O espectro escuta uma cópia (`captureStream`) e a pré-escuta é um terceiro `<audio>` separado, solto da saída do palco.
+- O LUFS de cada música já é calculado na análise (`track.analysis.lufs`), mas ainda não é usado.
+
+Ou seja: a fase 2 não parte do zero. Ela tira isso de dentro de uma closure de 1.200 linhas, junta tudo num grafo só e acrescenta o que falta (EQ, fader manual, ganho por LUFS, PFL).
+
+## Grafo de áudio (um `AudioContext` mestre, `sinkId` = saída do palco)
+
+```
+<audio> A ─ MediaElementSource ─ trim(LUFS) ─ EQ 3 bandas ─ fader A ─┬──────────────┐
+<audio> B ─ MediaElementSource ─ trim(LUFS) ─ EQ 3 bandas ─ fader B ─┤              │
+LoopEngine (usa o mesmo contexto) ─ trim ─ EQ ─ fader L ─────────────┘              │
+                                                                                    ▼
+                                   volume do player (master) ─ limitador de segurança ─ analisador (espectro) ─ destination
+cada faixa ─ envio PFL (0/1) ─ barramento de pré-escuta ─ MediaStreamDestination ─ <audio> oculto ─ setSinkId(fone)
+```
+
+- Crossfader e "Troca suave" passam a ser o mesmo mecanismo: mexem nos faders A/B (curva de `src/shared/mix-math.js`).
+- EQ por deck: grave (~100 Hz), médio (~1 kHz) e agudo (~8 kHz), com "kill". É separado do Equalizer APO, que continua sendo o EQ do sistema.
+- Ganho automático: `trim = alvo − LUFS da música`, limitado a ±6 dB, ligável/desligável. O alvo é um valor único.
+- O espectro lê o analisador do grafo e deixa de usar `captureStream`.
+- A pré-escuta de música da lista (botão do fone) continua como hoje. O PFL novo serve para ouvir um deck que já está carregado.
+
+## Divisão do `app.js`
+
+| Módulo | Conteúdo | Origem |
+|---|---|---|
+| `src/shared/mix-math.js` | curvas de cruzamento, trim por LUFS, mapeamento do EQ (puro, com testes unitários) | novo |
+| `js/mixer.js` | `Mixer`: contexto, faixas, mestre, limitador, analisador, barramento de pré-escuta, saídas | novo |
+| `js/deck.js` | `Deck`: `<audio>` ou loop, load/play/seek, trim/EQ/fader/PFL | `decks`, `stopElement`, `switchTo` |
+| `js/player.js` | transporte, Troca suave, avanço automático | `playIndex`, `settle`, `togglePlay`… |
+| `js/playlist.js` | lista, análise em segundo plano, tooltip | `renderPlayer`, `analyzeNext` |
+| `js/spectrum.js` | só o desenho | `connectSpectrum`, `drawSpectrum` |
+| `js/outputs.js` | seletores de saída e pré-escuta | `applySink`, `cueTrack` |
+| `js/loop-editor.js` | editor de loop | `renderLoop`, `saveLoop`… |
+| `app.js` | Pro, APO, knobs, curva, configuração | o que sobra (~600 linhas) |
+
+## Entrega em quatro commits (cada um com `ui-check` verde)
+
+1. **2a — extração sem mudar comportamento:** `spectrum`, `outputs`, `loop-editor`, `playlist`. Os testes não mudam.
+2. **2b — grafo único:** `Mixer` e `Deck` por baixo do player atual, EQ plano, faders = cruzamento atual, espectro no analisador. O som e a interface ficam iguais.
+3. **2c — aba Mixer:** dois decks (título, tempo, BPM/tom, EQ, trim, PFL), crossfader, "carregar no deck A/B" na lista.
+4. **2d — LUFS automático e PFL** nos decks ao vivo, mais testes e capturas de tela.
+
+## Riscos
+
+- **A saída do palco passa a depender do Web Audio.** Hoje cada `<audio>` toca por conta própria. Mitigação: vigia do estado do contexto (`suspended` → `resume()`, `closed` → alerta `setAlert`) e teste de queda do contexto.
+- **Latência da pré-escuta:** `MediaStreamDestination` → `<audio>` soma ~50–100 ms. É aceitável para ouvir, mas não serve para casar batida (isso é a fase 4).
+- **Memória:** o `LoopEngine` decodifica a música inteira (máquina de 8 GB). Mantém-se **um único loop por vez**, como hoje; uma música com loop só ocupa um deck por vez.
+- **Teste:** o `ui-check` continua instável com pouca RAM. Os testes novos de matemática ficam no `node --test`, que não depende disso.
+
+## Decisões que preciso que você valide
+
+1. Trocar a saída direta do `<audio>` por um grafo Web Audio único (com a vigia acima) está bom?
+2. O EQ por deck é de 3 bandas com kill, de −24 a +6 dB. Serve?
+3. A aba Mixer aparece nos perfis **Eventos** e **Pro**. O **Player** continua simples, só com o player e o mini. Serve?
+4. Fazer o 2a e o 2b (refatoração, sem mudança visível) antes da aba Mixer. Serve?

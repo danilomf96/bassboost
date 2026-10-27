@@ -50,7 +50,13 @@ async function noOverflow(page) {
     assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= result.width + 1 && box.y + box.height <= result.height + 1, `${id} fora da janela: ${JSON.stringify(box)}`);
   }
 }
+// UI_SCENARIOS=3,4,5 roda só esses cenários (numerados na ordem do arquivo): com pouca RAM livre dá para validar uma área sem
+// depender de um cenário vizinho instável.
+let scenarioNumber = 0;
+const onlyScenarios = process.env.UI_SCENARIOS ? new Set(process.env.UI_SCENARIOS.split(',').map(Number)) : null;
 async function scenario(mode, action, prepare) {
+  scenarioNumber++;
+  if (onlyScenarios && !onlyScenarios.has(scenarioNumber)) return;
   const dir = await fs.mkdtemp(path.join(workRoot, `ui-${mode}-`));
   await prepare?.(dir);
   const env = { ...process.env, BASSBOOST_QA_DATA: dir, BASSBOOST_QA_MODE: mode };
