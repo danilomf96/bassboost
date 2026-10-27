@@ -57,3 +57,25 @@ test('as três bandas do EQ são grave, médio e agudo, em ordem de frequência'
   assert.deepEqual([...frequencies].sort((a, b) => a - b), frequencies);
   assert.ok(Object.isFrozen(mix.EQ_BANDS) && Object.isFrozen(mix.EQ_BANDS[0]));
 });
+
+test('ganho automático leva a música ao alvo, com limite de 6 dB para os dois lados', () => {
+  assert.equal(mix.trimDb(-18, -14), 4);
+  assert.equal(mix.trimDb(-9.1, -14), -4.9);
+  assert.equal(mix.trimDb(-14, -14), 0);
+  assert.equal(mix.trimDb(-30, -14), 6, 'música muito baixa sobe só até o limite');
+  assert.equal(mix.trimDb(-3, -14), -6, 'música muito alta desce só até o limite');
+  assert.equal(mix.trimDb(-20, -14, 3), 3);
+});
+
+test('ganho automático sem LUFS medido ou com valor inválido não mexe no volume', () => {
+  for (const lufs of [null, undefined, NaN, Infinity, '-10']) assert.equal(mix.trimDb(lufs, -14), 0);
+  assert.equal(mix.trimDb(-10, NaN), 0);
+  assert.ok(Object.is(mix.trimDb(-14, -14), 0), 'zero positivo, não -0');
+  assert.equal(mix.trimDb(-10), -4, 'sem alvo vale o padrão de -14 LUFS');
+});
+
+test('os alvos de LUFS oferecidos incluem o padrão e estão em ordem', () => {
+  assert.ok(mix.LUFS_TARGETS.includes(mix.DEFAULT_LUFS_TARGET));
+  assert.deepEqual([...mix.LUFS_TARGETS].sort((a, b) => a - b), [...mix.LUFS_TARGETS]);
+  assert.ok(Object.isFrozen(mix.LUFS_TARGETS));
+});

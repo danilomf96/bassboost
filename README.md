@@ -43,6 +43,8 @@ Nos perfis **Eventos** e **Pro** (não no Player) a aba **Mixer** tem dois decks
 
 O player mostra o deck que entrou por último e passa para o outro quando ele pausa ou acaba. Com um deck tocando à mão, clicar numa música da lista não sobrescreve o outro: o programa avisa. O crossfader e o EQ valem para os decks A e B, não para a música com loop. Uma saída com ganho (EQ positivo ou duas músicas somadas) passa por um limitador de segurança em −1 dBFS. A curva do Equalizer APO fica escondida enquanto a aba Mixer está aberta.
 
+**Ganho automático:** ligado na própria aba (desligado por padrão), leva cada música ao mesmo volume usando o LUFS medido na análise, com alvo de −16, −14, −12 ou −10 LUFS e no máximo 6 dB para cima ou para baixo; música ainda sem análise fica como está. O ganho vale quando a música entra no deck (por A/B, por clique na lista ou pela Troca suave): uma análise que termina com a música já no ar só vale na próxima vez, para o volume não saltar no meio. O ganho aplicado aparece em verde ao lado do tom e do BPM do deck.
+
 ## Knobs e atalhos
 
 - **Arraste em círculo:** o ponteiro acompanha o ângulo relativo ao ponto segurado. Clicar não salta o valor. O arrasto vertical deixou de ser o padrão; à direita do centro, subir reduz o valor; à esquerda, subir aumenta.

@@ -620,6 +620,52 @@ async function scenario(mode, action, prepare) {
       await page.waitForFunction(() => document.getElementById('deck1Title').textContent.startsWith('Vazio'));
       assert.equal(await page.locator('#nowTitle').textContent(), 'Nenhuma música tocando');
     });
+    await check('ganho automático por LUFS: desligado não mexe, ligado leva ao alvo, o chip mostra o ganho e uma análise tardia não salta o volume', async () => {
+      const snapshot = () => page.evaluate(() => window.laquilaMix.snapshot());
+      const tracks = (await page.evaluate(() => window.bassboost.listMusic())).tracks;
+      const lufs = tracks.map(track => track.analysis.lufs);
+      assert.ok(lufs.every(value => typeof value === 'number' && value < 0 && value > -30), JSON.stringify(lufs));
+      const expected = (value, target) => Math.round(Math.max(-6, Math.min(6, target - value)) * 10) / 10;
+      const nodeGain = () => page.evaluate(() => { const { mixer, decks } = window.Laquila.player; return mixer.strips.get(decks[0]).trim.gain.value; });
+      const loadA = async () => { await page.click('#tabPlayer'); await page.click('#trackList li:nth-child(1) .deck-button[data-load-deck="0"]'); await page.click('#tabMixer'); };
+      assert.equal(await page.getAttribute('#autoGainToggle', 'aria-checked'), 'false', 'desligado por padrão');
+      assert.equal((await snapshot()).autoGain.on, false);
+      await loadA();
+      await page.waitForFunction(() => document.getElementById('deck0Title').textContent === 'Mix A');
+      assert.equal((await snapshot()).decks[0].trim, 0, 'desligado, o som é o do arquivo');
+      assert.equal(await nodeGain(), 1);
+      await page.click('#deck0Eject');
+      await page.click('#autoGainToggle');
+      assert.equal(await page.getAttribute('#autoGainToggle', 'aria-checked'), 'true');
+      await loadA();
+      const wanted = expected(lufs[0], -14);
+      assert.notEqual(wanted, 0, 'a faixa de teste está longe do alvo');
+      assert.equal((await snapshot()).decks[0].trim, wanted);
+      assert.ok(Math.abs(await nodeGain() - Math.pow(10, wanted / 20)) < 1e-6, 'o ganho chegou ao grafo');
+      await page.waitForFunction(() => document.querySelector('#deck0Meta .deck-trim') !== null);
+      assert.equal(await page.locator('#deck0Meta .deck-trim').textContent(), `${String(wanted).replace('.', ',')} dB`);
+      assert.equal(await page.evaluate(() => localStorage.getItem('bassboost.mixer.autogain')), 'true');
+      // Another target moves the deck that is waiting (loaded, paused).
+      await page.selectOption('#autoGainTarget', '-10');
+      await page.waitForFunction(value => window.laquilaMix.snapshot().decks[0].trim === value, expected(lufs[0], -10));
+      assert.equal(await page.evaluate(() => localStorage.getItem('bassboost.mixer.autogain.alvo')), '-10');
+      // A late analysis never jumps the volume of a deck on the air; the waiting one takes it.
+      await page.click('#deck0Play');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[0].playing);
+      const onAir = (await snapshot()).decks[0].trim;
+      await page.evaluate(() => { const { player, applyTrims } = window.Laquila.player; player.tracks[0].analysis.lufs = -40; applyTrims({ onlyIdle: true }); });
+      assert.equal((await snapshot()).decks[0].trim, onAir, 'no ar, o ganho não muda');
+      await page.click('#deck0Play');
+      await page.waitForFunction(() => !window.laquilaMix.snapshot().decks[0].playing);
+      await page.evaluate(() => window.Laquila.player.applyTrims({ onlyIdle: true }));
+      assert.equal((await snapshot()).decks[0].trim, 6, 'parado, pega o valor novo (limitado a 6 dB)');
+      // Off again: the waiting deck goes back to the file's level.
+      await page.click('#autoGainToggle');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[0].trim === 0);
+      assert.equal(await page.locator('#deck0Meta .deck-trim').count(), 0);
+      await page.click('#deck0Eject');
+      await page.selectOption('#autoGainTarget', '-14');
+    });
   }, async dir => {
     // 8 s mono tones; Mix B starts with 1 s of silence.
     const music = path.join(dir, 'musicas');

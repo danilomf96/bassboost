@@ -80,3 +80,10 @@ cada faixa ─ envio PFL (0/1) ─ barramento de pré-escuta ─ MediaStreamDest
 - **Limite conhecido:** o loop (`LoopEngine`) não passa pelo crossfader e o EQ dos decks não age nele. Não é possível tocar um deck com o loop tocando (o programa avisa).
 - **Layout:** a curva do APO some enquanto a aba Mixer está aberta (`data-tab` no `appShell`), para os decks caberem em 820 × 560.
 - **Adiado para a 2d:** ganho automático por LUFS (trim por deck) e PFL (pré-escuta de um deck ao vivo). A classe `Deck` continua desnecessária: o estado de cada deck cabe no `<audio>` e na faixa do `Mixer`.
+
+## Registro da 2d-1 (feita): ganho automático por LUFS
+
+- `mix-math.trimDb(lufs, alvo, limite)`: `alvo − LUFS`, limitado a ±6 dB e arredondado a 0,1 dB; sem LUFS medido o ganho é 0. Alvos oferecidos: −16, −14 (padrão), −12 e −10 LUFS.
+- Cada faixa do `Mixer` ganhou um estágio `trim` antes do EQ. O ganho é aplicado quando a música é posta no deck e só em decks parados (`applyTrims({ onlyIdle: true })`); ligar, desligar ou trocar o alvo usa uma rampa curta e vale também para decks tocando, porque é uma ação do operador.
+- **Desligado por padrão**, para o som continuar sendo o do arquivo. A escolha e o alvo ficam em `localStorage` (`bassboost.mixer.autogain`, `.alvo`).
+- O ganho de cada deck aparece no cabeçalho do deck (`deck-trim`) e no snapshot do `laquilaMix`.

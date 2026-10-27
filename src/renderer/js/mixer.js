@@ -1,12 +1,12 @@
 'use strict';
 
-// Mixer: o grafo de áudio único do player. Cada fonte (um <audio> ou o LoopEngine) tem uma faixa: EQ de três bandas, o corte do
-// crossfader e o fader (o cruzamento automático da Troca suave). As faixas somam num barramento e o volume do player fica depois:
-//   <audio> ─ MediaElementSource ─ EQ ─ crossfader ─ fader ─┐
-//   LoopEngine ──────────────────── EQ ─ crossfader ─ fader ─┴─ barramento ─┬─ volume do player ─ limitador ─ saída do palco
+// Mixer: o grafo de áudio único do player. Cada fonte (um <audio> ou o LoopEngine) tem uma faixa: ganho automático (trim), EQ de
+// três bandas, o corte do crossfader e o fader (o cruzamento automático da Troca suave). As faixas somam num barramento e o volume do player fica depois:
+//   <audio> ─ MediaElementSource ─ trim ─ EQ ─ crossfader ─ fader ─┐
+//   LoopEngine ──────────────────────── trim ─ EQ ─ crossfader ─ fader ─┴─ barramento ─┬─ volume do player ─ limitador ─ saída do palco
 //                                                                          └─ analisador (espectro)
 // O analisador vem antes do volume do player: o espectro continua aceso com o volume em 0. A pré-escuta não passa por aqui.
-// Tudo começa neutro (EQ em 0 dB, crossfader no centro): com os controles parados o som é o do arquivo.
+// Tudo começa neutro (trim e EQ em 0 dB, crossfader no centro): com os controles parados o som é o do arquivo.
 (() => {
   const math = window.BassBoostMix;
   class Mixer {
@@ -29,13 +29,25 @@
     attach(media, side = null) {
       const fader = new GainNode(this.context);
       const crossfade = new GainNode(this.context);
+      const trim = new GainNode(this.context);
       const eq = math.EQ_BANDS.map(band => new BiquadFilterNode(this.context, { type: band.type, frequency: band.frequency, Q: band.q, gain: 0 }));
+      trim.connect(eq[0]);
       eq.slice(1).reduce((from, to) => { from.connect(to); return to; }, eq[0]).connect(crossfade);
       crossfade.connect(fader); fader.connect(this.bus);
-      if (media instanceof HTMLMediaElement) this.context.createMediaElementSource(media).connect(eq[0]);
-      else media.output = eq[0];
+      if (media instanceof HTMLMediaElement) this.context.createMediaElementSource(media).connect(trim);
+      else media.output = trim;
       this.faders.set(media, fader);
-      this.strips.set(media, { side, eq, crossfade, bands: Object.fromEntries(math.EQ_BANDS.map(band => [band.id, { db: 0, kill: false }])) });
+      this.strips.set(media, { side, trim, trimDb: 0, eq, crossfade, bands: Object.fromEntries(math.EQ_BANDS.map(band => [band.id, { db: 0, kill: false }])) });
+    }
+    // Ganho automático de uma faixa, em dB. Valor novo vale na hora (a música começa já no nível certo); smooth só para quando o
+    // operador liga ou desliga o ganho com a música tocando, para o degrau não estalar.
+    setTrim(media, db, smooth = false) {
+      const strip = this.strips.get(media);
+      if (!strip) throw new Error('Faixa inválida.');
+      strip.trimDb = Number.isFinite(db) ? db : 0;
+      const gain = math.dbToGain(strip.trimDb);
+      if (smooth) strip.trim.gain.setTargetAtTime(gain, this.context.currentTime, 0.03);
+      else { strip.trim.gain.cancelScheduledValues(this.context.currentTime); strip.trim.gain.value = gain; }
     }
     // EQ de uma faixa: db de -24 a +6 e kill (corta a banda por inteiro, sem perder o valor escolhido).
     setEq(media, bandId, db, kill = false) {

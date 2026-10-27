@@ -13,10 +13,22 @@
     Object.freeze({ id: 'high', label: 'Agudo', type: 'highshelf', frequency: 8000, q: 0.707 })
   ]);
 
+  // Ganho automático: leva cada música ao mesmo LUFS integrado (o medido na análise). O ganho tem limite, para uma música
+  // muito baixa ou muito alta não virar um estouro ou um sussurro, e sem LUFS medido o ganho é 0.
+  const TRIM_LIMIT_DB = 6;
+  const LUFS_TARGETS = Object.freeze([-16, -14, -12, -10]);
+  const DEFAULT_LUFS_TARGET = -14;
+
   const dbToGain = db => Math.pow(10, db / 20);
   const clampEqDb = db => Number.isFinite(db) ? Math.max(EQ_MIN_DB, Math.min(EQ_MAX_DB, db)) : 0;
   // O ganho de uma banda: o valor escolhido, ou o corte total quando o kill está ligado.
   const eqBandDb = (db, kill = false) => kill ? KILL_DB : clampEqDb(db);
+
+  function trimDb(lufs, target = DEFAULT_LUFS_TARGET, limit = TRIM_LIMIT_DB) {
+    if (!Number.isFinite(lufs) || !Number.isFinite(target)) return 0;
+    const trim = Math.round(Math.max(-limit, Math.min(limit, target - lufs)) * 10) / 10;
+    return trim + 0; // sem -0
+  }
 
   // Crossfader de topo plano, como numa mesa de DJ: no centro os dois lados valem 100% (um deck sozinho soa como sem crossfader)
   // e, indo para um lado, o outro desce em cosseno/seno. Com duas músicas juntas o centro soma mais que cada uma (cerca de +3 dB
@@ -30,5 +42,5 @@
     };
   }
 
-  return Object.freeze({ EQ_MIN_DB, EQ_MAX_DB, KILL_DB, EQ_BANDS, dbToGain, clampEqDb, eqBandDb, crossfaderGains });
+  return Object.freeze({ EQ_MIN_DB, EQ_MAX_DB, KILL_DB, EQ_BANDS, TRIM_LIMIT_DB, LUFS_TARGETS, DEFAULT_LUFS_TARGET, dbToGain, clampEqDb, eqBandDb, trimDb, crossfaderGains });
 });

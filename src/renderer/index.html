@@ -130,6 +130,9 @@
         <div class="panel-topline"><h2>MIXER · DOIS DECKS</h2><span class="panel-caption">Carregue as músicas na aba Player, pelos botões A e B de cada linha</span></div>
         <div id="mixerDecks" class="mixer-decks"></div>
         <div class="crossfader-row"><span class="crossfader-side">A</span><input id="crossfader" type="range" min="0" max="1000" step="1" value="500" aria-label="Crossfader: deck A à esquerda, deck B à direita" title="Arraste para passar de um deck ao outro. Duplo clique: centro (os dois inteiros)." /><span class="crossfader-side">B</span><button id="crossfaderCenter" type="button" class="compact-button">Centro</button></div>
+        <div class="mixer-options">
+          <div class="protection-control" title="Leva cada música ao mesmo volume (LUFS medido na análise), com no máximo 6 dB para cima ou para baixo. Vale quando a música entra no deck. Desligado, o som é o do arquivo."><button id="autoGainToggle" type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="autoGainLabel"><span class="switch-thumb"></span></button><label id="autoGainLabel" for="autoGainToggle">Ganho automático</label><select id="autoGainTarget" aria-label="Volume alvo do ganho automático"><option value="-16">−16 LUFS</option><option value="-14" selected>−14 LUFS</option><option value="-12">−12 LUFS</option><option value="-10">−10 LUFS</option></select></div>
+        </div>
         <p id="mixerLoop" class="panel-note" hidden></p>
       </section>
 

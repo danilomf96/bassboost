@@ -6,6 +6,7 @@
   const L = window.Laquila;
   const { $, notify, setAlert } = L;
   const LoopEngine = window.LaquilaLoopEngine;
+  const math = window.BassBoostMix;
   const P = L.player = {};
   const mixer = new window.LaquilaMixer();
   const loopEngine = new LoopEngine(mixer.context);
@@ -36,7 +37,25 @@
   // Short tracks cross for at most a third of their sound.
   const fadeSeconds = track => Math.max(0.3, Math.min(Number($('smoothSeconds').value) || 3, track?.analysis ? (track.analysis.end - track.analysis.start) / 3 : Infinity));
   function setGain(engine, gain) { mix.gains.set(engine, gain); mixer.setFader(engine, gain); }
-  function stopEngine(engine) { if (engine === loopEngine) loopEngine.unload(); else stopElement(engine); setGain(engine, 1); }
+  function stopEngine(engine) { if (engine === loopEngine) loopEngine.unload(); else stopElement(engine); setGain(engine, 1); applyTrims({ onlyIdle: true }); }
+  // Ganho automático (aba Mixer): cada música entra no nível do alvo de LUFS. Desligado por padrão, para o som ser o do arquivo.
+  // O trim vale quando a música é posta no deck; uma análise que termina com a música já tocando só vale na próxima vez.
+  const autoGain = { on: false, target: math.DEFAULT_LUFS_TARGET };
+  try {
+    autoGain.on = localStorage.getItem('bassboost.mixer.autogain') === 'true';
+    const stored = Number(localStorage.getItem('bassboost.mixer.autogain.alvo'));
+    if (math.LUFS_TARGETS.includes(stored)) autoGain.target = stored;
+  } catch {}
+  const trimFor = track => autoGain.on ? math.trimDb(track?.analysis?.lufs, autoGain.target) : 0;
+  function applyTrims({ smooth = false, onlyIdle = false } = {}) {
+    decks.forEach((deck, i) => { if (!(onlyIdle && !deck.paused)) mixer.setTrim(deck, trimFor(deckTrack(i)), smooth); });
+    if (!(onlyIdle && !loopEngine.paused)) mixer.setTrim(loopEngine, trimFor(loopEngine.trackId ? player.tracks.find(track => track.id === loopEngine.trackId) : null), smooth);
+  }
+  function setAutoGain(change) {
+    Object.assign(autoGain, change);
+    try { localStorage.setItem('bassboost.mixer.autogain', String(autoGain.on)); localStorage.setItem('bassboost.mixer.autogain.alvo', String(autoGain.target)); } catch {}
+    applyTrims({ smooth: true }); P.renderMixer?.();
+  }
   // Ends a change at once: one still loading is dropped (the old track goes on), one already crossing completes.
   function settle() {
     const transition = mix.transition;
@@ -71,6 +90,7 @@
         P.renderPlayer(); P.setLoopInfo('Preparando o loop...');
         await loopEngine.load(trackURL(track), track.id);
         if (mix.transition !== transition) return; // another change took over while decoding
+        applyTrims({ onlyIdle: true });
         loopEngine.setLoop(P.loopPoints(track));
         loopEngine.currentTime = startAt;
         await loopEngine.play();
@@ -78,6 +98,7 @@
         player.audio = to;
         to.src = trackURL(track);
         to.currentTime = startAt;
+        applyTrims({ onlyIdle: true });
         P.renderPlayer();
         await mixer.resume();
         await to.play();
@@ -108,6 +129,7 @@
         P.renderPlayer(); P.setLoopInfo('Preparando o loop...');
         await loopEngine.load(trackURL(track), track.id);
         if (currentTrack()?.id !== track.id) return; // another track was chosen while decoding
+        applyTrims({ onlyIdle: true });
         loopEngine.setLoop(P.loopPoints(track));
         loopEngine.currentTime = startAt;
         await loopEngine.play();
@@ -118,6 +140,7 @@
         player.media = player.audio;
         player.audio.src = trackURL(track);
         player.audio.currentTime = startAt;
+        applyTrims({ onlyIdle: true });
         P.renderPlayer();
         await mixer.resume();
         await player.audio.play();
@@ -160,6 +183,7 @@
     if (!deck.paused) { notify(`O deck ${'AB'[i]} está tocando. Pause ou ejete antes de carregar outra música.`); return; }
     deck.src = trackURL(track);
     deck.currentTime = track.analysis?.start ?? 0; // pronta no primeiro som
+    applyTrims({ onlyIdle: true });
     if (player.media === deck || !currentTrack()) activateDeck(i);
     P.renderPlayer(); P.renderMixer?.();
   }
@@ -239,9 +263,10 @@
       context: mixer.context.state,
       level: Number(mixer.master.gain.value.toFixed(3)),
       crossfader: mixer.crossfader,
+      autoGain: { ...autoGain },
       transition: mix.transition ? (mix.transition.ramping ? 'cruzando' : 'carregando') : '',
-      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), crossfade: Number(mixer.strips.get(engine).crossfade.gain.value.toFixed(3)), eq: mixer.strips.get(engine).bands, time: Number((engine.currentTime || 0).toFixed(2)) }))
+      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), trim: mixer.strips.get(engine).trimDb, crossfade: Number(mixer.strips.get(engine).crossfade.gain.value.toFixed(3)), eq: mixer.strips.get(engine).bands, time: Number((engine.currentTime || 0).toFixed(2)) }))
     })
   });
-  Object.assign(P, { mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex, deckTrack, loadToDeck, playDeck, ejectDeck, dropOrphanDecks });
+  Object.assign(P, { autoGain, setAutoGain, applyTrims, mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex, deckTrack, loadToDeck, playDeck, ejectDeck, dropOrphanDecks });
 })();

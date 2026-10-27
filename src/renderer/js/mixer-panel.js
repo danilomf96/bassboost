@@ -50,6 +50,9 @@
       key.style.setProperty('--key-hue', String(analysis.keyHue(track.analysis.key.code)));
       meta.append(key);
     }
+    // Ganho aplicado ao deck pelo ganho automático.
+    const trim = mixer.strips.get(deck).trimDb;
+    if (trim) meta.append(Object.assign(document.createElement('span'), { className: 'deck-trim', textContent: `${dbText(trim)} dB`, title: `Ganho automático: ${dbText(trim)} dB para chegar a ${P.autoGain.target} LUFS` }));
     if (track?.analysis?.bpm) meta.append(Object.assign(document.createElement('span'), { className: 'track-bpm', textContent: `${track.analysis.bpm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} BPM` }));
     const play = $(`deck${i}Play`);
     play.disabled = !track;
@@ -108,6 +111,13 @@
       for (const band of math.EQ_BANDS) { $(`deck${i}Eq${cap(band.id)}`).value = '0'; $(`deck${i}Kill${cap(band.id)}`).setAttribute('aria-pressed', 'false'); applyBand(band); }
     });
   });
+
+  // Ganho automático: liga/desliga e o alvo de LUFS (lembrados pelo player.js).
+  const gainToggle = $('autoGainToggle'), gainTarget = $('autoGainTarget');
+  gainToggle.setAttribute('aria-checked', String(P.autoGain.on));
+  gainTarget.value = String(P.autoGain.target);
+  gainToggle.addEventListener('click', () => { const on = gainToggle.getAttribute('aria-checked') !== 'true'; gainToggle.setAttribute('aria-checked', String(on)); P.setAutoGain({ on }); });
+  gainTarget.addEventListener('change', () => P.setAutoGain({ target: Number(gainTarget.value) }));
 
   const crossfader = $('crossfader');
   crossfader.addEventListener('input', () => mixer.setCrossfader(crossfader.valueAsNumber / 1000));

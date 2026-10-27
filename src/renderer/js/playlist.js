@@ -82,6 +82,7 @@
       player.audio = decks[0]; player.media = player.audio; renderProgress();
     }
     P.dropOrphanDecks();
+    P.applyTrims({ onlyIdle: true });
     renderPlayer();
     analyzeNext();
   }
