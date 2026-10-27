@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('bassboost', Object.freeze({
   addMusic: () => invokeData('bassboost:addMusic'),
   removeMusic: id => invokeData('bassboost:removeMusic', id),
   setTrackLoop: (id, loop) => invokeData('bassboost:setTrackLoop', id, loop),
+  setTrackAnalysis: (id, analysis) => invokeData('bassboost:setTrackAnalysis', id, analysis),
   setBrowserGuard: value => invoke('bassboost:setBrowserGuard', value),
   setStageExclusive: value => invoke('bassboost:setStageExclusive', value),
   setPlaying: value => invokeData('bassboost:setPlaying', value),

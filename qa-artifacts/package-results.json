@@ -1,6 +1,7 @@
 {
   "executablePath": "dist\\win-unpacked\\BassBoost.exe",
   "files": [
+    "/analysis.js",
     "/app.js",
     "/audio-math.js",
     "/bpm.js",
@@ -20,8 +21,8 @@
     "/vst-validator.js"
   ],
   "executableBytes": 245590016,
-  "sha256": "57081fabba3917f575afc16673a8137a046de00300f0f45ad53a0181861e6261",
-  "asarSha256": "e8692c4a2713a14a78ae527aa45d390371ae9f931b5484829793836dd6144fc9",
+  "sha256": "cd09afc44ffd19cc82e8d4738896f5faa99ad4545787127ff9df6caecac48ba7",
+  "asarSha256": "5ec96f36bf1a99def0eddcfb67bf5c6f1eca20595c73a9eb62d06b1efcddf9a6",
   "icon": {
     "verifiedInExecutableResources": true,
     "pngSizes": [

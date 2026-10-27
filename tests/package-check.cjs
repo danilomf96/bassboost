@@ -10,7 +10,7 @@ const root = path.join(__dirname, '..');
 (async () => {
   const archive = path.join(root, 'dist', 'win-unpacked', 'resources', 'app.asar');
   const files = asar.listPackage(archive).map(file => file.replace(/\\/g, '/')).sort();
-  const expected = ['app.js', 'audio-math.js', 'bpm.js', 'health.js', 'index.html', 'ir-dsp.js', 'ir-store.js', 'ir-worker.js', 'library.js', 'main.js', 'package.json', 'preload.js', 'pro-state.js', 'styles.css', 'system-audio.js', 'volume-bridge.ps1', 'vst-validator.js'];
+  const expected = ['analysis.js', 'app.js', 'audio-math.js', 'bpm.js', 'health.js', 'index.html', 'ir-dsp.js', 'ir-store.js', 'ir-worker.js', 'library.js', 'main.js', 'package.json', 'preload.js', 'pro-state.js', 'styles.css', 'system-audio.js', 'volume-bridge.ps1', 'vst-validator.js'];
   assert.deepEqual(files, expected.map(file => '/' + file));
   for (const file of expected.filter(file => file !== 'package.json'))
     assert.deepEqual(asar.extractFile(archive, file), await fs.readFile(path.join(root, file)), `${file} deve corresponder ao código final`);

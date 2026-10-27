@@ -3,7 +3,7 @@
   "platform": "win32",
   "electron": "44.7.2",
   "checks": [
-    "janela 820×560, mínimo 680×480, isolamento e vinte métodos públicos validados",
+    "janela 820×560, mínimo 680×480, isolamento e vinte e um métodos públicos validados",
     "layout normal sem overflow e canvas desenhado",
     "knob GRAVE: foco, setas, roda, giro relativo de 90° e duplo clique",
     "knob VOLUME: teclado, roda, giro de 90°, reset e faixa de boost",
@@ -22,6 +22,8 @@
     "player: lista a playlist, toca, espectro, busca por range, avança sozinho e remove",
     "ready: sem erros JavaScript/diálogos inesperados",
     "loop: detecta o BPM, volta no ponto exato, sai pelo botão LOOP e fica salvo",
+    "ready: sem erros JavaScript/diálogos inesperados",
+    "troca suave: entra no primeiro som, cruza sem buraco, avança antes do fim e desligada volta à troca direta",
     "ready: sem erros JavaScript/diálogos inesperados",
     "APO ausente: instruções, foco preso ao diálogo, ESC e volume limitado a 100%",
     "missing: sem erros JavaScript/diálogos inesperados",

@@ -423,8 +423,13 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .track-number { color: #7d8577; font: 10px var(--font-mono); }
 .track-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track-ext { color: #7d8577; font: 9px var(--font-mono); }
+/* Analysis of each track: key on the Camelot wheel (in the wheel's colour) and BPM. */
+.track-meta { display: inline-flex; flex: none; align-items: center; gap: 7px; color: #7d8577; font-size: 9px; font-variant-numeric: tabular-nums; }
+.track-key { min-width: 30px; padding: 1px 5px; border: 1px solid hsl(var(--key-hue) 60% 55% / .55); border-radius: 4px; background: hsl(var(--key-hue) 60% 40% / .22); color: hsl(var(--key-hue) 85% 74%); font-weight: 700; text-align: center; }
 .track-list .remove-band { align-self: center; }
 .player-actions { display: flex; align-items: center; gap: 14px; }
+.player-switches { display: flex; align-items: center; gap: 18px; }
+.smooth-control select { width: 62px; height: 26px; padding: 0 6px 0 8px; }
 @media (max-width: 730px) { .player-volume input { width: 80px; } .player-line { gap: 9px; } }
 
 /* Saídas e pré-escuta */

@@ -4,7 +4,7 @@ O aplicativo foi renomeado para **Laquila Eventos**: título da janela, cabeçal
 
 ## Edição profissional
 
-Painel offline para Windows 11 x64, Electron 44 e Equalizer APO. Não reproduz música: controla o volume mestre e gera filtros para o áudio do sistema.
+Painel offline para Windows 11 x64, Electron 44 e Equalizer APO. Controla o volume da saída do palco, gera filtros para o áudio do sistema e tem um player para eventos.
 
 **Abra o atalho `BassBoost` na Área de Trabalho ou `dist\win-unpacked\BassBoost.exe`.** Mantenha a pasta `win-unpacked` inteira. Esse pacote inclui o Electron e não exige Node.js.
 
@@ -56,7 +56,19 @@ A aba **Player** toca músicas do computador sem usar navegador.
   - O loop vem ligado sempre que a música começa. **LOOP** (ou a tecla **L**) desliga: a música segue normalmente a partir de onde está. Ligar de novo depois de passar do trecho volta direto ao início do loop.
   - A detecção funciona bem em música com batida marcada; se a confiança vier baixa, confira com Tap. A pré-escuta no fone toca a música inteira, sem loop.
 - O volume do player é independente do volume do Windows; os FADE IN/OUT do rodapé continuam agindo no volume do Windows.
-- Ainda não existem: arrastar e soltar arquivos, reordenar, gatilhos, áudio de apresentação, BPM e mixagem. São as próximas etapas.
+- **Análise das músicas:** cada música é analisada uma vez, em segundo plano, logo que entra na lista (as que já estavam, ao abrir), uma de cada vez:
+  - onde o som começa e termina, pulando o silêncio de intro e de fim, e os silêncios de 4 s ou mais no meio;
+  - o nível percebido em **LUFS** (ITU-R BS.1770, o mesmo das plataformas de streaming), para igualar o volume nas trocas;
+  - o **BPM**;
+  - o **tom** na roda de Camelot da equipe (8A = Lá menor, 8B = Dó maior...), também nos primeiros e nos últimos 30 s, que é o que conta numa troca. A afinação é estimada antes, então músicas em A=432 Hz caem no tom certo.
+
+  A linha da música mostra a etiqueta do tom na cor da roda (tons que combinam têm cores vizinhas) e o BPM; passe o mouse para ver tudo, com a confiança. O resultado fica salvo na `playlist.json` ao lado do loop, sem alterá-lo. A análise não mexe na reprodução, leva de 1 a 3 s por música e só usa memória durante a análise de cada uma. Tom é mais difícil que BPM: confira os de confiança baixa.
+- **Troca suave** (ligada por padrão, ao lado de Avançar sozinho, com duração de 2, 3, 5 ou 8 s; padrão 3 s): ao trocar de música (clique na lista, próxima, anterior ou Avançar sozinho), a nova entra no **primeiro som** (a intro muda é pulada) e as duas se misturam com curvas de potência constante, sem afundar o volume no meio.
+  - A que sai só começa a baixar quando a nova **já está tocando**; se a nova falhar, a que estava continua no volume cheio. A pista nunca fica sem som na troca.
+  - Com Avançar sozinho, a próxima entra **antes do fim do som** da atual (o fim medido pela análise), sem esperar o silêncio do final do arquivo. Um loop ligado segura a música até você desligá-lo.
+  - Músicas sem loop usam dois players normais que se revezam; a música com loop usa o motor de loop, então ambiente ↔ abertura também mistura. Duas músicas com loop seguidas ainda trocam direto.
+  - Desligada, a troca é direta, como antes. A escolha e a duração são lembradas. O app continua misturando com a janela na bandeja.
+- Ainda não existem: arrastar e soltar arquivos, reordenar e gatilhos. São as próximas etapas.
 
 ## Saúde do PC (para o evento)
 
@@ -152,6 +164,7 @@ Os testes de UI usam APO, volume e userData isolados dentro do projeto. A mediç
 main.js, preload.js                  janela, IPC e push de estado
 system-audio.js, volume-bridge.ps1    controller, APO e Core Audio
 pro-state.js, audio-math.js           validação, EQ e matemática dos knobs
+bpm.js, analysis.js, library.js       BPM e loop, análise das músicas, playlist
 ir-dsp.js, ir-store.js, ir-worker.js   IR, WAV/FFT, cache e worker
 vst-validator.js                     inspeção PE e detecção de plugin
 index.html, styles.css, app.js        interface em pt-BR

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { MusicLibrary, MAX_TRACKS, serveTrack } = require('../library');
+const analysis = require('../analysis');
 const workRoot = path.join(__dirname, '.work');
 
 async function folder(t) {
@@ -64,6 +65,33 @@ test('playlist corrompida ou com entradas inválidas não derruba a abertura', a
   await library.load();
   assert.deepEqual(library.tracks.map(track => path.basename(track.path)), ['Boa.mp3', 'Outra.ogg']);
   assert.ok(library.tracks.every(track => /^[0-9a-f-]{36}$/.test(track.id)));
+});
+
+test('análise fica salva ao lado do loop sem alterá-lo, e a de outra versão é descartada para ser refeita', async t => {
+  const dir = await folder(t);
+  const library = new MusicLibrary(dir);
+  await library.load();
+  await library.add([await song(dir, 'Heroes & Legends.mp3')]);
+  const [track] = await library.list();
+  const loop = { bpm: 61.5, start: 3.909, beats: 8, enabled: true, grid: 0.0063 };
+  await library.setLoop(track.id, loop);
+  const result = { v: analysis.VERSION, duration: 200, start: 0.5, end: 199, gaps: [], lufs: -11.2, bpm: 123, bpmConfidence: 0.8, grid: 0.1, key: { code: '8A', confidence: 0.7 }, keyStart: null, keyEnd: null };
+  await library.setAnalysis(track.id, result);
+  await library.queue;
+  const saved = JSON.parse(await fs.readFile(path.join(dir, 'playlist.json'), 'utf8')).tracks[0];
+  assert.deepEqual(saved.loop, loop, 'o loop continua igual');
+  assert.deepEqual(saved.analysis, analysis.cleanAnalysis(result));
+  const reloaded = new MusicLibrary(dir);
+  await reloaded.load();
+  assert.deepEqual((await reloaded.list())[0].analysis, analysis.cleanAnalysis(result));
+  await assert.rejects(library.setAnalysis(track.id, { ...result, v: 99 }), /Análise inválida/);
+  await assert.rejects(library.setAnalysis('outra', result), /não encontrada/);
+  await fs.writeFile(path.join(dir, 'playlist.json'), JSON.stringify({ version: 1, tracks: [{ ...saved, analysis: { ...saved.analysis, v: 0 } }] }));
+  const older = new MusicLibrary(dir);
+  await older.load();
+  const [again] = await older.list();
+  assert.equal(again.analysis, null, 'análise de versão antiga é refeita');
+  assert.deepEqual(again.loop, loop);
 });
 
 test('limite de músicas da playlist', async t => {

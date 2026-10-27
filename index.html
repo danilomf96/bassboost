@@ -9,6 +9,7 @@
     <script src="pro-state.js" defer></script>
     <script src="audio-math.js" defer></script>
     <script src="bpm.js" defer></script>
+    <script src="analysis.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -106,7 +107,7 @@
         </div>
         <div id="cueBar" class="cue-bar" hidden><span id="cueLabel">Pré-ouvindo</span><button id="cueStop" type="button" class="compact-button">Parar pré-escuta</button></div>
         <ol id="trackList" class="track-list scroll-panel" aria-label="Playlist"></ol>
-        <div class="panel-footline"><div class="player-actions"><button id="addMusicButton" type="button" class="compact-button">+ Adicionar músicas</button></div><div class="protection-control"><button id="autoNextToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="autoNextLabel"><span class="switch-thumb"></span></button><label id="autoNextLabel" for="autoNextToggle">Avançar sozinho</label></div></div>
+        <div class="panel-footline"><div class="player-actions"><button id="addMusicButton" type="button" class="compact-button">+ Adicionar músicas</button></div><div class="player-switches"><div class="protection-control smooth-control" title="Ao trocar de música (clique, próxima ou Avançar sozinho), a nova entra no primeiro som e as duas se misturam pela duração escolhida. A que sai só começa a baixar quando a nova já está tocando."><button id="smoothToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="smoothLabel"><span class="switch-thumb"></span></button><label id="smoothLabel" for="smoothToggle">Troca suave</label><select id="smoothSeconds" aria-label="Duração da troca suave"><option value="2">2 s</option><option value="3" selected>3 s</option><option value="5">5 s</option><option value="8">8 s</option></select></div><div class="protection-control"><button id="autoNextToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="autoNextLabel"><span class="switch-thumb"></span></button><label id="autoNextLabel" for="autoNextToggle">Avançar sozinho</label></div></div></div>
       </section>
 
       <section id="eqPanel" class="advanced-panel eq-panel" role="tabpanel" aria-labelledby="tabEq" hidden>

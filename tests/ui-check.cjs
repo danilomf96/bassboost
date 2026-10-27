@@ -81,14 +81,14 @@ async function scenario(mode, action, prepare) {
   await fs.mkdir(artifacts, { recursive: true });
   await scenario('ready', async ({ app, page, dir }) => {
     await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
-    await check('janela 820×560, mínimo 680×480, isolamento e vinte métodos públicos validados', async () => {
+    await check('janela 820×560, mínimo 680×480, isolamento e vinte e um métodos públicos validados', async () => {
       const config = await app.evaluate(({ BrowserWindow }) => {
         const window = BrowserWindow.getAllWindows()[0];
         const prefs = window.webContents.getLastWebPreferences();
         return { size: window.getSize(), min: window.getMinimumSize(), isolated: prefs.contextIsolation, node: prefs.nodeIntegration, sandbox: prefs.sandbox };
       });
       assert.deepEqual(config, { size: [820, 560], min: [680, 480], isolated: true, node: false, sandbox: true });
-      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['addMusic', 'concederPermissao', 'fade', 'getAudio', 'getHealth', 'getStatus', 'listMusic', 'onStatus', 'removeMusic', 'setBass', 'setBrowserGuard', 'setBypass', 'setOutputDevice', 'setPitch432', 'setPlaying', 'setPro', 'setProtecao', 'setStageExclusive', 'setTrackLoop', 'setVolume']);
+      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['addMusic', 'concederPermissao', 'fade', 'getAudio', 'getHealth', 'getStatus', 'listMusic', 'onStatus', 'removeMusic', 'setBass', 'setBrowserGuard', 'setBypass', 'setOutputDevice', 'setPitch432', 'setPlaying', 'setPro', 'setProtecao', 'setStageExclusive', 'setTrackAnalysis', 'setTrackLoop', 'setVolume']);
       assert.equal(await page.evaluate(() => typeof require), 'undefined');
       assert.equal(await page.evaluate(() => typeof process), 'undefined');
     });
@@ -350,6 +350,9 @@ async function scenario(mode, action, prepare) {
     });
     await check('player: lista a playlist, toca, espectro, busca por range, avança sozinho e remove', async () => {
       await page.click('#tabPlayer');
+      // This check covers the direct change (Troca suave off); the smooth one has its own scenario.
+      await page.click('#smoothToggle');
+      assert.equal(await page.getAttribute('#smoothToggle', 'aria-checked'), 'false');
       assert.equal(await page.locator('#trackList li').count(), 3);
       assert.equal(await page.locator('#trackList li[data-missing="true"]').count(), 1);
       await page.locator('#playerVolume').evaluate(input => { input.value = '0'; input.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -425,6 +428,15 @@ async function scenario(mode, action, prepare) {
       await page.waitForFunction(() => document.getElementById('seekBar').valueAsNumber / 1000 * 8 > 3.3, null, { timeout: 6000 });
       const saved = await page.evaluate(() => window.bassboost.listMusic());
       assert.deepEqual(saved.tracks[0].loop, { bpm: 120, start: 1.1, beats: 4, enabled: true, grid: 0.1 });
+      // The background analysis is saved next to the loop and never changes it.
+      let analysed = null;
+      for (let i = 0; i < 150 && !analysed; i++) { analysed = (await page.evaluate(() => window.bassboost.listMusic())).tracks[0]; if (!analysed.analysis) { analysed = null; await page.waitForTimeout(100); } }
+      assert.ok(analysed, 'a análise da música chegou');
+      assert.deepEqual(analysed.loop, { bpm: 120, start: 1.1, beats: 4, enabled: true, grid: 0.1 });
+      assert.equal(analysed.analysis.bpm, 120);
+      assert.ok(Math.abs(analysed.analysis.start - 0.1) <= 0.06, `início do som em ${analysed.analysis.start}`);
+      await page.waitForFunction(() => document.querySelector('#trackList li .track-key'));
+      assert.match(await page.getAttribute('#trackList li .track-main', 'title'), /120 BPM · som de 0:00,\d a 0:0\d,\d/);
       assert.equal(await page.evaluate(async () => { try { await window.bassboost.setTrackLoop('x', { bpm: 999 }); return false; } catch { return true; } }), true);
       await page.screenshot({ path: path.join(artifacts, 'loop-820x560.png') });
     });
@@ -441,6 +453,66 @@ async function scenario(mode, action, prepare) {
     await fs.writeFile(path.join(music, 'Clique.wav'), Buffer.concat([header, data]));
     await fs.mkdir(path.join(dir, 'userData'), { recursive: true });
     await fs.writeFile(path.join(dir, 'userData', 'playlist.json'), JSON.stringify({ version: 1, tracks: [{ id: '44444444-4444-4444-4444-444444444444', path: path.join(music, 'Clique.wav') }] }));
+  });
+  await scenario('ready', async ({ page }) => {
+    await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
+    await check('troca suave: entra no primeiro som, cruza sem buraco, avança antes do fim e desligada volta à troca direta', async () => {
+      await page.click('#tabPlayer');
+      await page.locator('#playerVolume').evaluate(input => { input.value = '0'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      assert.equal(await page.getAttribute('#smoothToggle', 'aria-checked'), 'true', 'ligada por padrão');
+      await page.selectOption('#smoothSeconds', '2');
+      // The crossing uses the analysis (first and last sound): wait for the three tracks.
+      for (let i = 0; i < 200 && !(await page.evaluate(() => window.bassboost.listMusic())).tracks.every(track => track.analysis); i++) await page.waitForTimeout(100);
+      const snapshot = () => page.evaluate(() => window.laquilaMix.snapshot());
+      const playing = sample => sample.decks.filter(deck => deck.playing);
+      await page.click('#trackList li:nth-child(1) .track-main');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks.some(deck => deck.active && deck.playing));
+      await page.waitForTimeout(400);
+      await page.click('#trackList li:nth-child(2) .track-main');
+      const samples = [];
+      for (let i = 0; i < 45; i++) { samples.push(await snapshot()); await page.waitForTimeout(80); }
+      for (const sample of samples) {
+        const power = playing(sample).reduce((sum, deck) => sum + deck.gain * deck.gain, 0);
+        assert.ok(power >= 0.9, `buraco na troca: ${JSON.stringify(sample)}`);
+      }
+      assert.ok(samples.some(sample => sample.transition === 'cruzando' && playing(sample).length === 2 && playing(sample).every(deck => deck.gain > 0.2 && deck.gain < 0.98)), 'as duas tocam juntas no meio da troca');
+      const entered = samples.find(sample => sample.transition === 'cruzando').decks.find(deck => deck.active);
+      assert.ok(entered.time >= 0.95, `a nova entrou no primeiro som (1 s de silêncio pulado): ${entered.time}`);
+      const after = samples.at(-1);
+      assert.equal(after.transition, '');
+      assert.equal(playing(after).length, 1);
+      assert.equal(await page.locator('#nowTitle').textContent(), 'Mix B');
+      // Avançar sozinho comes in before the end of the sound, while the current track still plays.
+      await page.locator('#seekBar').evaluate(input => { input.value = '700'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
+      await page.waitForFunction(() => document.getElementById('nowTitle').textContent === 'Mix C', null, { timeout: 8000 });
+      const early = await snapshot();
+      assert.ok(early.transition && playing(early).some(deck => !deck.active && deck.time < 7.9), `entrou antes do fim: ${JSON.stringify(early)}`);
+      // Off: the direct change, no crossing at all.
+      await page.waitForFunction(() => !window.laquilaMix.snapshot().transition, null, { timeout: 8000 });
+      await page.click('#smoothToggle');
+      await page.click('#trackList li:nth-child(1) .track-main');
+      for (let i = 0; i < 12; i++) {
+        const sample = await snapshot();
+        assert.equal(sample.transition, '', 'desligada não cruza');
+        assert.ok(playing(sample).length <= 1, 'desligada toca uma por vez');
+        await page.waitForTimeout(80);
+      }
+    });
+  }, async dir => {
+    // 8 s mono tones; Mix B starts with 1 s of silence.
+    const music = path.join(dir, 'musicas');
+    await fs.mkdir(music, { recursive: true });
+    const tone = (frequency, silence = 0) => {
+      const rate = 22050, data = Buffer.alloc(rate * 8 * 2);
+      for (let i = Math.round(silence * rate); i < rate * 8; i++) data.writeInt16LE(Math.round(Math.sin(2 * Math.PI * frequency * i / rate) * 9000), i * 2);
+      const header = wav(0).subarray(0, 44);
+      header.writeUInt32LE(36 + data.length, 4); header.writeUInt32LE(data.length, 40);
+      return Buffer.concat([header, data]);
+    };
+    const files = [['Mix A.wav', tone(440)], ['Mix B.wav', tone(660, 1)], ['Mix C.wav', tone(550)]];
+    for (const [name, data] of files) await fs.writeFile(path.join(music, name), data);
+    await fs.mkdir(path.join(dir, 'userData'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'userData', 'playlist.json'), JSON.stringify({ version: 1, tracks: files.map(([name], i) => ({ id: `5555555${i}-5555-5555-5555-555555555555`, path: path.join(music, name) })) }));
   });
   await scenario('missing', async ({ app, page }) => {
     await check('APO ausente: instruções, foco preso ao diálogo, ESC e volume limitado a 100%', async () => {

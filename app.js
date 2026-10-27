@@ -849,12 +849,20 @@
   // Player: toca as músicas da playlist por laquila-media:// sem carregar o arquivo inteiro na memória.
   // Músicas com loop marcado vão para o LoopEngine; as demais continuam no <audio>.
   const bpm = window.BassBoostBpm;
+  const analysis = window.BassBoostAnalysis;
+  // Background analysis of the playlist, one track at a time (analyzeNext); a file that cannot be decoded is not retried.
+  const analyzer = { busy: false, current: '', failed: new Set() };
+  const trackMeta = track => analyzer.current === track.id ? 'busy' : track.analysis ? `${track.analysis.key?.code || ''}|${track.analysis.bpm ?? ''}` : '';
   const loopEngine = new LoopEngine();
-  const player = { audio: new Audio(), tracks: [], index: -1, scrubbing: false, loopOn: true, taps: [], loopTrackId: '', reportedPlaying: false };
+  // Two <audio> decks: player.audio is the active one; the other receives the next track during a smooth change (Troca suave).
+  const decks = [new Audio(), new Audio()];
+  const player = { audio: decks[0], level: 1, tracks: [], index: -1, scrubbing: false, loopOn: true, taps: [], loopTrackId: '', reportedPlaying: false };
   player.media = player.audio;
   let loopInfoOverride = ''; // temporary message in the loop row (analysis, tap...)
-  player.audio.preload = 'metadata';
-  player.audio.crossOrigin = 'anonymous'; // Required for the spectrum analyser (see laquila-media CORS headers).
+  for (const deck of decks) {
+    deck.preload = 'metadata';
+    deck.crossOrigin = 'anonymous'; // Required for the spectrum analyser (see laquila-media CORS headers).
+  }
   const trackURL = track => 'laquila-media://track/' + encodeURIComponent(track.id);
   const clock = seconds => Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
   const currentTrack = () => player.tracks[player.index] || null;
@@ -872,15 +880,24 @@
     $('prevButton').disabled = !track; $('nextButton').disabled = !track || player.index >= player.tracks.length - 1;
     $('seekBar').disabled = !track || !Number.isFinite(player.media.duration);
     const list = $('trackList');
-    if (list.children.length !== player.tracks.length || [...list.children].some((item, i) => item.dataset.id !== player.tracks[i].id || item.dataset.missing !== String(player.tracks[i].missing))) {
+    if (list.children.length !== player.tracks.length || [...list.children].some((item, i) => item.dataset.id !== player.tracks[i].id || item.dataset.missing !== String(player.tracks[i].missing) || item.dataset.meta !== trackMeta(player.tracks[i]))) {
       list.replaceChildren();
       player.tracks.forEach((item, i) => {
-        const row = document.createElement('li'); row.dataset.id = item.id; row.dataset.missing = String(item.missing);
-        const main = document.createElement('button'); main.type = 'button'; main.className = 'track-main'; main.dataset.play = String(i);
+        const row = document.createElement('li'); row.dataset.id = item.id; row.dataset.missing = String(item.missing); row.dataset.meta = trackMeta(item);
+        const main = document.createElement('button'); main.type = 'button'; main.className = 'track-main'; main.dataset.play = String(i); main.title = describeTrack(item);
         const number = document.createElement('span'); number.className = 'track-number'; number.textContent = String(i + 1).padStart(2, '0');
         const name = document.createElement('span'); name.className = 'track-name'; name.textContent = item.missing ? `${item.name} · arquivo não encontrado` : item.name;
+        // Key on the team's Camelot wheel (coloured like it) and BPM, once the track is analysed.
+        const meta = document.createElement('span'); meta.className = 'track-meta';
+        if (analyzer.current === item.id) meta.textContent = 'analisando…';
+        else if (item.analysis?.key) {
+          const key = document.createElement('span'); key.className = 'track-key'; key.textContent = item.analysis.key.code;
+          key.style.setProperty('--key-hue', String(analysis.keyHue(item.analysis.key.code)));
+          meta.append(key);
+        }
+        if (analyzer.current !== item.id && item.analysis?.bpm) meta.append(Object.assign(document.createElement('span'), { className: 'track-bpm', textContent: `${item.analysis.bpm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} BPM` }));
         const ext = document.createElement('span'); ext.className = 'track-ext'; ext.textContent = item.ext.toUpperCase();
-        main.append(number, name, ext);
+        main.append(number, name, meta, ext);
         const cueButton = document.createElement('button'); cueButton.type = 'button'; cueButton.className = 'cue-button'; cueButton.dataset.cue = String(i); cueButton.title = 'Pré-ouvir só no fone'; cueButton.setAttribute('aria-label', `Pré-ouvir ${item.name} no fone`); cueButton.disabled = item.missing;
         cueButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H5v-1a7 7 0 0 1 14 0v1h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z" /></svg>';
         const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'remove-band'; remove.dataset.removeTrack = item.id; remove.textContent = '×'; remove.setAttribute('aria-label', `Remover ${item.name}`);
@@ -905,38 +922,155 @@
     player.index = id ? tracks.findIndex(track => track.id === id) : -1;
     cue.index = cueId ? tracks.findIndex(track => track.id === cueId) : -1;
     if (cueId && cue.index < 0) cue.audio.pause();
-    if (id && player.index < 0) { stopElement(); loopEngine.unload(); player.media = player.audio; renderProgress(); }
+    if (id && player.index < 0) {
+      // The playing track was removed: everything stops, a change in progress included.
+      clearInterval(mix.transition?.timer); mix.transition = null;
+      for (const engine of engines()) stopEngine(engine);
+      player.audio = decks[0]; player.media = player.audio; renderProgress();
+    }
     renderPlayer();
+    analyzeNext();
+  }
+  // Análise das músicas: cada uma é decodificada uma vez, em segundo plano e uma de cada vez, e o resultado (início e fim do
+  // som, LUFS, BPM e tom na roda de Camelot) fica salvo na playlist ao lado do loop. Não toca na reprodução nem no loop.
+  async function analyzeNext() {
+    if (analyzer.busy || !api || !analysis) return;
+    const track = player.tracks.find(item => !item.missing && !item.analysis && !analyzer.failed.has(item.id));
+    if (!track) return;
+    analyzer.busy = true; analyzer.current = track.id;
+    renderPlayer();
+    try {
+      const response = await fetch(trackURL(track));
+      if (!response.ok) throw new Error('arquivo indisponível');
+      const decoder = new OfflineAudioContext({ numberOfChannels: 2, length: 1, sampleRate: 44100 });
+      const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+      const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i));
+      const result = await analysis.analyze(channels, buffer.sampleRate, { detectBpm: bpm.detect, idle: () => new Promise(resolve => setTimeout(resolve, 0)) });
+      analyzer.current = '';
+      setTracks((await api.setTrackAnalysis(track.id, result)).tracks);
+    } catch { analyzer.failed.add(track.id); }
+    finally {
+      analyzer.busy = false; analyzer.current = '';
+      renderPlayer();
+      setTimeout(analyzeNext, 200);
+    }
+  }
+  // Tooltip of a playlist row: the analysis in words.
+  function describeTrack(track) {
+    const info = track.analysis;
+    if (track.missing) return '';
+    if (!info) return analyzer.failed.has(track.id) ? 'Não foi possível analisar esta música.' : 'Análise pendente.';
+    const level = value => value >= 0.6 ? 'alta' : value >= 0.3 ? 'média' : 'baixa';
+    const time = seconds => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, '0').replace('.', ',')}`;
+    const turns = info.key && [info.keyStart, info.keyEnd].some(key => key && key.code !== info.key.code);
+    return [
+      info.key ? `${analysis.keyName(info.key.code)} (${info.key.code}) · confiança ${level(info.key.confidence)}` : 'Tom não identificado',
+      turns ? `começa em ${info.keyStart?.code || '—'} e termina em ${info.keyEnd?.code || '—'}` : '',
+      info.bpm ? `${info.bpm.toLocaleString('pt-BR')} BPM` : '',
+      `som de ${time(info.start)} a ${time(info.end)}`,
+      info.gaps.length ? `${info.gaps.length} silêncio(s) longo(s) no meio` : '',
+      info.lufs === null ? '' : `${info.lufs.toLocaleString('pt-BR')} LUFS`
+    ].filter(Boolean).join(' · ');
+  }
+  // Troca suave: the next track starts at its first sound on a free engine (the other <audio> deck or the loop engine) and the
+  // two cross with equal-power curves. The old one only starts fading once the new one really plays, so the floor never goes
+  // silent; if the new one fails, the old one keeps playing. Two loop tracks in a row still change directly (one loop engine).
+  const mix = { gains: new Map(), transition: null };
+  const engines = () => [...decks, loopEngine];
+  const smoothOn = () => $('smoothToggle').getAttribute('aria-checked') === 'true';
+  // Short tracks cross for at most a third of their sound.
+  const fadeSeconds = track => Math.max(0.3, Math.min(Number($('smoothSeconds').value) || 3, track?.analysis ? (track.analysis.end - track.analysis.start) / 3 : Infinity));
+  function setGain(engine, gain) { mix.gains.set(engine, gain); engine.volume = player.level * gain; }
+  function stopEngine(engine) { if (engine === loopEngine) loopEngine.unload(); else stopElement(engine); setGain(engine, 1); }
+  // Ends a change at once: one still loading is dropped (the old track goes on), one already crossing completes.
+  function settle() {
+    const transition = mix.transition;
+    if (!transition) return;
+    mix.transition = null;
+    clearInterval(transition.timer);
+    if (transition.ramping) { stopEngine(transition.from); setGain(transition.to, 1); return; }
+    stopEngine(transition.to);
+    setGain(transition.from, 1);
+    player.media = transition.from;
+    if (transition.from !== loopEngine) player.audio = transition.from;
+    player.index = player.tracks.findIndex(item => item.id === transition.fromId);
   }
   async function playIndex(index) {
     const track = player.tracks[index];
     if (!track) return;
     if (track.missing) { notify(`O arquivo "${track.name}" não foi encontrado. Remova-o da lista ou restaure o arquivo.`); return; }
+    settle();
+    const from = player.media, fromId = currentTrack()?.id, smooth = smoothOn();
+    const to = track.loop ? loopEngine : from === player.audio ? decks.find(deck => deck !== player.audio) : player.audio;
+    const startAt = smooth ? track.analysis?.start ?? 0 : 0; // with Troca suave, every track starts at its first sound
     player.index = index;
     player.loopOn = true;
+    if (!smooth || !fromId || fromId === track.id || from.paused || to === from) { await switchTo(track, startAt); return; }
+    const transition = { from, to, fromId, ramping: false, timer: 0 };
+    mix.transition = transition;
+    setGain(to, 0);
+    try {
+      player.media = to;
+      if (to === loopEngine) {
+        renderPlayer(); setLoopInfo('Preparando o loop...');
+        await loopEngine.load(trackURL(track), track.id);
+        if (mix.transition !== transition) return; // another change took over while decoding
+        loopEngine.setLoop(loopPoints(track));
+        loopEngine.currentTime = startAt;
+        await loopEngine.play();
+      } else {
+        player.audio = to;
+        to.src = trackURL(track);
+        to.currentTime = startAt;
+        renderPlayer();
+        await to.play();
+      }
+      if (mix.transition !== transition) return;
+      transition.ramping = true;
+      const started = performance.now(), duration = fadeSeconds(track) * 1000;
+      transition.timer = setInterval(() => {
+        const t = Math.min(1, (performance.now() - started) / duration);
+        setGain(from, Math.cos(t * Math.PI / 2));
+        setGain(to, Math.sin(t * Math.PI / 2));
+        if (t >= 1) settle();
+      }, 30);
+    } catch (error) {
+      if (mix.transition !== transition) return;
+      settle(); // still loading: drops the new track, the old one keeps playing at full level
+      if (error.name !== 'AbortError') notify(`Não foi possível tocar "${track.name}". A música que estava tocando continua.`);
+    }
+    renderPlayer();
+  }
+  // Direct change (Troca suave off, nothing playing, or loop after loop): the other engines stop at once.
+  async function switchTo(track, startAt) {
     try {
       if (track.loop) {
-        stopElement();
+        for (const deck of decks) stopEngine(deck);
+        setGain(loopEngine, 1);
         player.media = loopEngine;
         renderPlayer(); setLoopInfo('Preparando o loop...');
         await loopEngine.load(trackURL(track), track.id);
         if (currentTrack()?.id !== track.id) return; // another track was chosen while decoding
         loopEngine.setLoop(loopPoints(track));
-        loopEngine.currentTime = 0;
+        loopEngine.currentTime = startAt;
         await loopEngine.play();
       } else {
         loopEngine.unload();
+        stopEngine(decks.find(deck => deck !== player.audio));
+        setGain(player.audio, 1);
         player.media = player.audio;
         player.audio.src = trackURL(track);
+        player.audio.currentTime = startAt;
         renderPlayer();
         await player.audio.play();
       }
     } catch (error) { if (error.name !== 'AbortError') notify(`Não foi possível tocar "${track.name}".`); }
     renderPlayer();
   }
-  function stopElement() { player.audio.pause(); player.audio.removeAttribute('src'); player.audio.load(); }
+  function stopElement(element = player.audio) { element.pause(); element.removeAttribute('src'); element.load(); }
   function nextPlayable(from) { for (let i = from + 1; i < player.tracks.length; i++) if (!player.tracks[i].missing) return i; return -1; }
   async function togglePlay() {
+    settle(); // pause or play during a change resolves it first
     if (!currentTrack()) { const first = nextPlayable(-1); if (first >= 0) await playIndex(first); return; }
     if (player.media.paused) { try { await player.media.play(); } catch (error) { if (error.name !== 'AbortError') notify('Não foi possível continuar a música.'); } }
     else player.media.pause();
@@ -948,10 +1082,19 @@
     playIndex(i);
   }
   function next() { const i = nextPlayable(player.index); if (i >= 0) playIndex(i); }
-  // Both engines report the same events; only the active one drives the player.
-  const onMedia = (name, handler) => { for (const media of [player.audio, loopEngine]) media.addEventListener(name, event => { if (event.target === player.media) handler(event); }); };
+  // Every engine reports the same events; only the active one drives the player (the one fading out is ignored).
+  const onMedia = (name, handler) => { for (const media of engines()) media.addEventListener(name, event => { if (event.target === player.media) handler(event); }); };
   for (const name of ['play', 'pause']) onMedia(name, renderPlayer);
-  onMedia('timeupdate', renderProgress);
+  onMedia('timeupdate', () => {
+    renderProgress();
+    // Avançar sozinho with Troca suave: the next track comes in before the sound of this one ends (its analysed end, with 1 s
+    // to load), so the floor hears neither the silent tail nor the loading. A loop that is on holds the track.
+    const track = currentTrack(), info = track?.analysis;
+    if (!info || mix.transition || player.media.paused || !smoothOn() || $('autoNextToggle').getAttribute('aria-checked') !== 'true') return;
+    if (player.media === loopEngine && player.loopOn) return;
+    const next = nextPlayable(player.index);
+    if (next >= 0 && player.media.currentTime >= info.end - fadeSeconds(track) - 1) playIndex(next);
+  });
   onMedia('loadedmetadata', () => { renderProgress(); renderPlayer(); });
   onMedia('ended', () => {
     const i = $('autoNextToggle').getAttribute('aria-checked') === 'true' ? nextPlayable(player.index) : -1;
@@ -959,19 +1102,19 @@
   });
   onMedia('error', () => { const track = currentTrack(); if (track && player.audio.getAttribute('src')) notify(`Não foi possível tocar "${track.name}". Confira se o arquivo abre em outro programa.`); renderPlayer(); });
   // Espectro: o analisador ouve uma cópia (captureStream), então a saída escolhida para o palco não muda.
-  const spectrum = { context: null, analyser: null, source: null, trackId: '', data: null, levels: [], peaks: [], frame: 0, failed: false, active: null };
+  const spectrum = { context: null, analyser: null, source: null, streams: new Map(), trackId: '', data: null, levels: [], peaks: [], frame: 0, failed: false, active: null };
   const SPECTRUM_LOW = 30, SPECTRUM_HIGH = 16000;
   function connectSpectrum() {
     if (spectrum.failed) return;
     try {
       if (!spectrum.context) {
-        spectrum.stream = player.audio.captureStream();
         spectrum.context = new AudioContext();
         spectrum.analyser = new AnalyserNode(spectrum.context, { fftSize: 4096, smoothingTimeConstant: 0.72, minDecibels: -90, maxDecibels: -18 });
         spectrum.data = new Uint8Array(spectrum.analyser.frequencyBinCount);
       }
-      // A new src replaces the captured track, so the source node follows the current one.
-      const track = spectrum.stream.getAudioTracks()[0];
+      // Each deck is captured once; a new src replaces its captured track, so the source node follows the active deck's one.
+      if (!spectrum.streams.has(player.audio)) spectrum.streams.set(player.audio, player.audio.captureStream());
+      const track = spectrum.streams.get(player.audio).getAudioTracks()[0];
       if (track && track.id !== spectrum.trackId) {
         spectrum.source?.disconnect();
         spectrum.source = spectrum.context.createMediaStreamSource(new MediaStream([track]));
@@ -1031,8 +1174,28 @@
     if (Number.isFinite(player.media.duration)) { player.media.currentTime = $('seekBar').valueAsNumber / 1000 * player.media.duration; $('timeCurrent').textContent = clock(player.media.currentTime); }
   });
   $('seekBar').addEventListener('change', () => { player.scrubbing = false; });
-  $('playerVolume').addEventListener('input', () => { player.audio.volume = loopEngine.volume = $('playerVolume').valueAsNumber / 100; $('playerVolumeValue').textContent = $('playerVolume').value + '%'; });
+  // The player volume multiplies the crossing curve of each engine.
+  $('playerVolume').addEventListener('input', () => {
+    player.level = $('playerVolume').valueAsNumber / 100;
+    for (const engine of engines()) setGain(engine, mix.gains.get(engine) ?? 1);
+    $('playerVolumeValue').textContent = $('playerVolume').value + '%';
+  });
   $('autoNextToggle').addEventListener('click', () => $('autoNextToggle').setAttribute('aria-checked', String($('autoNextToggle').getAttribute('aria-checked') !== 'true')));
+  // Troca suave (on by default) and its length are remembered.
+  try { if (localStorage.getItem('bassboost.troca.suave') === 'false') $('smoothToggle').setAttribute('aria-checked', 'false'); } catch {}
+  $('smoothToggle').addEventListener('click', () => {
+    const on = $('smoothToggle').getAttribute('aria-checked') !== 'true';
+    $('smoothToggle').setAttribute('aria-checked', String(on));
+    try { localStorage.setItem('bassboost.troca.suave', String(on)); } catch {}
+  });
+  rememberedSelect($('smoothSeconds'), 'bassboost.troca.segundos', '3');
+  // Read-only view of the decks, for diagnostics and the QA harness.
+  window.laquilaMix = Object.freeze({
+    snapshot: () => ({
+      transition: mix.transition ? (mix.transition.ramping ? 'cruzando' : 'carregando') : '',
+      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), time: Number((engine.currentTime || 0).toFixed(2)) }))
+    })
+  });
   $('trackList').addEventListener('click', async event => {
     const play = event.target.closest('[data-play]');
     if (play) { playIndex(Number(play.dataset.play)); return; }
@@ -1054,7 +1217,7 @@
   const cue = { audio: new Audio(), index: -1 };
   cue.audio.preload = 'metadata';
   const OUTPUT_KEYS = { stageOutput: 'bassboost.out.stage', cueOutput: 'bassboost.out.cue' };
-  const outputTargets = { stageOutput: [player.audio, loopEngine], cueOutput: [cue.audio] };
+  const outputTargets = { stageOutput: [...decks, loopEngine], cueOutput: [cue.audio] };
   const storedOutput = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
   async function applySink(selectId) {
     const select = $(selectId), targets = outputTargets[selectId].filter(target => target.setSinkId);
@@ -1161,6 +1324,7 @@
   // Moves the playing track between engines without stopping it (decode first, then swap).
   async function useLoopEngine(track) {
     if (loopEngine.trackId === track.id && player.media === loopEngine) { loopEngine.setLoop(loopPoints(track)); return; }
+    settle();
     setLoopInfo('Preparando o loop...');
     await loopEngine.load(trackURL(track), track.id);
     if (currentTrack()?.id !== track.id) return;

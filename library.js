@@ -7,6 +7,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { atomicWrite } = require('./system-audio');
 const { cleanLoop } = require('./bpm');
+const { cleanAnalysis } = require('./analysis');
 
 // Formats Chromium decodes out of the box. WMA/AC3 are not supported by Electron.
 const EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus'];
@@ -36,6 +37,8 @@ class MusicLibrary {
         const track = { id: typeof item.id === 'string' && /^[0-9a-f-]{36}$/.test(item.id) ? item.id : randomUUID(), path: item.path };
         const loop = cleanLoop(item.loop);
         if (loop) track.loop = loop;
+        const analysis = cleanAnalysis(item.analysis); // from an older version: dropped and analysed again
+        if (analysis) track.analysis = analysis;
         this.tracks.push(track);
       }
     } catch (error) {
@@ -53,7 +56,7 @@ class MusicLibrary {
     return Promise.all(this.tracks.map(async track => {
       let missing = false;
       try { missing = !(await fs.stat(track.path)).isFile(); } catch { missing = true; }
-      return { id: track.id, name: titleOf(track.path), ext: extensionOf(track.path), missing, loop: track.loop ? { ...track.loop } : null };
+      return { id: track.id, name: titleOf(track.path), ext: extensionOf(track.path), missing, loop: track.loop ? { ...track.loop } : null, analysis: track.analysis || null };
     }));
   }
   async add(paths) {
@@ -87,6 +90,15 @@ class MusicLibrary {
       if (!cleaned) throw new Error('Loop inválido.');
       track.loop = cleaned;
     }
+    await this.save();
+  }
+  // Analysis of one track (sound bounds, LUFS, BPM, key), kept next to its loop; malformed results are refused.
+  async setAnalysis(id, analysis) {
+    const track = this.tracks.find(item => item.id === id);
+    if (!track) throw new Error('Música não encontrada na playlist.');
+    const cleaned = cleanAnalysis(analysis);
+    if (!cleaned) throw new Error('Análise inválida.');
+    track.analysis = cleaned;
     await this.save();
   }
   async clear() { this.tracks = []; await this.save(); }

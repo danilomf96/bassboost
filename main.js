@@ -21,7 +21,7 @@ let awake = null; // powerSaveBlocker id while the window is on screen
 // Windows paths are case-insensitive: Chromium reports the drive letter in upper case even when the app was started from "c:\...".
 const sameURL = (a, b) => a.toLowerCase() === b.toLowerCase();
 const pageURL = pathToFileURL(path.join(__dirname, 'index.html')).href;
-const allowedFiles = ['index.html', 'styles.css', 'app.js', 'pro-state.js', 'audio-math.js', 'bpm.js'].map(file => pathToFileURL(path.join(__dirname, file)).href);
+const allowedFiles = ['index.html', 'styles.css', 'app.js', 'pro-state.js', 'audio-math.js', 'bpm.js', 'analysis.js'].map(file => pathToFileURL(path.join(__dirname, file)).href);
 
 // Music plays from laquila-media://track/<id>. Only files the user added to the playlist can be served.
 const MEDIA_PREFIX = 'laquila-media://track/';
@@ -130,6 +130,11 @@ else {
       await library.setLoop(args[0], args[1]);
       return { tracks: await library.list() };
     });
+    handleData('bassboost:setTrackAnalysis', async (...args) => {
+      if (args.length !== 2 || typeof args[0] !== 'string' || args[0].length > 64 || JSON.stringify(args[1] ?? null).length > 4096) throw new Error('Solicitação inválida.');
+      await library.setAnalysis(args[0], args[1]);
+      return { tracks: await library.list() };
+    });
     handle('bassboost:setBrowserGuard', singleArgument(value => controller.setBrowserGuard(value)));
     handle('bassboost:setStageExclusive', singleArgument(value => controller.setStageExclusive(value)));
     handleData('bassboost:setPlaying', singleArgument(value => {
@@ -175,7 +180,9 @@ else {
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'), contextIsolation: true,
         nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false,
-        webviewTag: false
+        webviewTag: false,
+        // The smooth crossfades and the early auto-advance run on timers: they must keep pace with the window in the tray.
+        backgroundThrottling: false
       }
     });
     window.setMenu(null);

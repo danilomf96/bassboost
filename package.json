@@ -32,7 +32,7 @@
     "directories": { "output": "dist" },
     "files": [
       "main.js", "preload.js", "system-audio.js", "volume-bridge.ps1",
-      "audio-math.js", "bpm.js", "health.js", "library.js", "pro-state.js", "ir-dsp.js", "ir-worker.js", "ir-store.js", "vst-validator.js",
+      "audio-math.js", "bpm.js", "analysis.js", "health.js", "library.js", "pro-state.js", "ir-dsp.js", "ir-worker.js", "ir-store.js", "vst-validator.js",
       "index.html", "styles.css", "app.js", "package.json"
     ],
     "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "signExecutable": false, "icon": "build/icon.ico" },
