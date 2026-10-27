@@ -4,3 +4,4 @@ dist/
 tests/.work/
 qa-artifacts/*.log
 *.reg
+qa-artifacts/

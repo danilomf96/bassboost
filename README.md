@@ -180,8 +180,8 @@ src/renderer/                        interface em pt-BR
 build/icon.ico                       sete imagens PNG, 16 a 256 px
 scripts/                             gerar-icone, build, install-electron e criar-atalho.ps1
 iniciar.bat                          abertura (na raiz, para dar duplo clique)
-tests/, qa-artifacts/                testes e resultados
-docs/QA.md                           resultados e medições
+tests/                               testes (qa-artifacts/ é gerado por eles e fica fora do git)
+docs/QA.md, docs/qa/                 resultados, medições e capturas de referência
 package.json, package-lock.json, .npmrc
 dist/win-unpacked/                   pacote atualizado completo
 ```
