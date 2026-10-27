@@ -55,6 +55,7 @@
     if (!track) return;
     if (track.missing) { notify(`O arquivo "${track.name}" não foi encontrado. Remova-o da lista ou restaure o arquivo.`); return; }
     settle();
+    if (otherDeckPlaying()) { notify('O outro deck está tocando. Pause-o ou ejete antes de trocar de música por aqui.'); return; }
     const from = player.media, fromId = currentTrack()?.id, smooth = smoothOn();
     const to = track.loop ? loopEngine : from === player.audio ? decks.find(deck => deck !== player.audio) : player.audio;
     const startAt = smooth ? track.analysis?.start ?? 0 : 0; // with Troca suave, every track starts at its first sound
@@ -139,6 +140,51 @@
     playIndex(i);
   }
   function next() { const i = nextPlayable(player.index); if (i >= 0) playIndex(i); }
+  // Decks do Mixer: cada <audio> recebe uma música da lista e toca por conta própria, sem a Troca suave; o crossfader e o EQ
+  // (mixer.js) fazem a mistura. O deck ativo é o que o player mostra (título, progresso, atalhos). Qual música está num deck sai do
+  // src do <audio>, então não há um segundo estado para ficar fora de sincronia.
+  const deckTrack = i => { const src = decks[i].getAttribute('src'); return src ? player.tracks.find(track => trackURL(track) === src) || null : null; };
+  const otherDeckPlaying = () => decks.some(deck => deck !== player.media && !deck.paused && deck.getAttribute('src'));
+  function activateDeck(i) {
+    player.audio = player.media = decks[i];
+    player.index = player.tracks.findIndex(track => track.id === deckTrack(i)?.id);
+    player.loopOn = true;
+    P.renderPlayer(); P.renderProgress();
+  }
+  function loadToDeck(i, index) {
+    const track = player.tracks[index];
+    if (!track) return;
+    if (track.missing) { notify(`O arquivo "${track.name}" não foi encontrado. Remova-o da lista ou restaure o arquivo.`); return; }
+    settle();
+    const deck = decks[i];
+    if (!deck.paused) { notify(`O deck ${'AB'[i]} está tocando. Pause ou ejete antes de carregar outra música.`); return; }
+    deck.src = trackURL(track);
+    deck.currentTime = track.analysis?.start ?? 0; // pronta no primeiro som
+    if (player.media === deck || !currentTrack()) activateDeck(i);
+    P.renderPlayer(); P.renderMixer?.();
+  }
+  async function playDeck(i) {
+    const deck = decks[i];
+    if (!deckTrack(i)) return;
+    settle();
+    if (!deck.paused) { deck.pause(); return; }
+    if (!loopEngine.paused) { notify('O loop está tocando no player. Pare-o antes de tocar um deck.'); return; }
+    await mixer.resume();
+    activateDeck(i);
+    try { await deck.play(); } catch (error) { if (error.name !== 'AbortError') notify(`Não foi possível tocar o deck ${'AB'[i]}.`); }
+  }
+  function ejectDeck(i) {
+    const deck = decks[i];
+    settle();
+    stopEngine(deck);
+    if (player.media === deck) {
+      const other = decks.findIndex((item, j) => j !== i && deckTrack(j));
+      if (other >= 0) activateDeck(other); else { player.index = -1; P.renderPlayer(); P.renderProgress(); }
+    } else P.renderPlayer();
+    P.renderMixer?.();
+  }
+  // Uma música removida da lista sai do deck onde estava carregada.
+  function dropOrphanDecks() { decks.forEach((deck, i) => { if (deck.getAttribute('src') && !deckTrack(i)) stopEngine(deck); }); }
   // Every engine reports the same events; only the active one drives the player (the one fading out is ignored).
   const onMedia = (name, handler) => { for (const media of engines()) media.addEventListener(name, event => { if (event.target === player.media) handler(event); }); };
   for (const name of ['play', 'pause']) onMedia(name, () => P.renderPlayer());
@@ -147,17 +193,23 @@
     // Avançar sozinho with Troca suave: the next track comes in before the sound of this one ends (its analysed end, with 1 s
     // to load), so the floor hears neither the silent tail nor the loading. A loop that is on holds the track.
     const track = currentTrack(), info = track?.analysis;
-    if (!info || mix.transition || player.media.paused || !smoothOn() || $('autoNextToggle').getAttribute('aria-checked') !== 'true') return;
+    if (!info || mix.transition || otherDeckPlaying() || player.media.paused || !smoothOn() || $('autoNextToggle').getAttribute('aria-checked') !== 'true') return;
     if (player.media === loopEngine && player.loopOn) return;
     const next = nextPlayable(player.index);
     if (next >= 0 && player.media.currentTime >= info.end - fadeSeconds(track) - 1) playIndex(next);
   });
   onMedia('loadedmetadata', () => { P.renderProgress(); P.renderPlayer(); });
   onMedia('ended', () => {
-    const i = $('autoNextToggle').getAttribute('aria-checked') === 'true' ? nextPlayable(player.index) : -1;
+    const i = $('autoNextToggle').getAttribute('aria-checked') === 'true' && !otherDeckPlaying() ? nextPlayable(player.index) : -1;
     if (i >= 0) playIndex(i); else { P.renderPlayer(); P.renderProgress(); }
   });
   onMedia('error', () => { const track = currentTrack(); if (track && player.audio.getAttribute('src')) notify(`Não foi possível tocar "${track.name}". Confira se o arquivo abre em outro programa.`); P.renderPlayer(); });
+  // Quando o deck ativo para (pausa ou fim) e o outro está tocando, o player passa a mostrar o que continua no ar.
+  for (const deck of decks) for (const name of ['pause', 'ended']) deck.addEventListener(name, () => {
+    const other = decks.findIndex(item => item !== deck);
+    if (deck !== player.media || mix.transition || decks[other].paused || !deckTrack(other)) return;
+    activateDeck(other);
+  });
   $('playButton').addEventListener('click', togglePlay);
   $('prevButton').addEventListener('click', previous);
   $('nextButton').addEventListener('click', next);
@@ -191,5 +243,5 @@
       decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), crossfade: Number(mixer.strips.get(engine).crossfade.gain.value.toFixed(3)), eq: mixer.strips.get(engine).bands, time: Number((engine.currentTime || 0).toFixed(2)) }))
     })
   });
-  Object.assign(P, { mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex });
+  Object.assign(P, { mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex, deckTrack, loadToDeck, playDeck, ejectDeck, dropOrphanDecks });
 })();

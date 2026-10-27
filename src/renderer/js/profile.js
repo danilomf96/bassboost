@@ -17,7 +17,10 @@
     elements.appShell.dataset.profile = profile;
     elements.appShell.dataset.apoUi = showApo ? 'on' : 'off';
     for (const id of apoTabs) $(id).hidden = !showApo;
-    if (!showApo && apoTabs.some(id => $(id).getAttribute('aria-selected') === 'true')) $('tabMain').click();
+    // O Mixer não depende do APO: só o perfil Player, que é um player simples, não o mostra.
+    $('tabMixer').hidden = profile === 'player';
+    const hiddenTabs = [...(showApo ? [] : apoTabs), ...(profile === 'player' ? ['tabMixer'] : [])];
+    if (hiddenTabs.some(id => $(id).getAttribute('aria-selected') === 'true')) $('tabMain').click();
     const select = $('profileSelect');
     if (select.value !== profile && document.activeElement !== select) select.value = profile;
   }

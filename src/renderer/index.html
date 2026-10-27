@@ -21,6 +21,7 @@
     <script src="js/spectrum.js" defer></script>
     <script src="js/outputs.js" defer></script>
     <script src="js/loop-editor.js" defer></script>
+    <script src="js/mixer-panel.js" defer></script>
     <script src="js/app.js" defer></script>
   </head>
   <body>
@@ -46,6 +47,7 @@
       <nav class="panel-tabs" id="mainTabs" role="tablist" aria-label="Seções do painel">
         <button id="tabMain" type="button" role="tab" aria-selected="true" aria-controls="controlsPanel">Painel</button>
         <button id="tabPlayer" type="button" role="tab" aria-selected="false" aria-controls="playerPanel" tabindex="-1">Player</button>
+        <button id="tabMixer" type="button" role="tab" aria-selected="false" aria-controls="mixerPanel" tabindex="-1">Mixer</button>
         <button id="tabEq" type="button" role="tab" aria-selected="false" aria-controls="eqPanel" tabindex="-1">Equalização</button>
         <button id="tabChannels" type="button" role="tab" aria-selected="false" aria-controls="channelsPanel" tabindex="-1">Canais</button>
         <button id="tabRoom" type="button" role="tab" aria-selected="false" aria-controls="roomPanel" tabindex="-1">Ambientes</button>
@@ -122,6 +124,13 @@
         <div id="cueBar" class="cue-bar" hidden><span id="cueLabel">Pré-ouvindo</span><button id="cueStop" type="button" class="compact-button">Parar pré-escuta</button></div>
         <ol id="trackList" class="track-list scroll-panel" aria-label="Playlist"></ol>
         <div class="panel-footline"><div class="player-actions"><button id="addMusicButton" type="button" class="compact-button">+ Adicionar músicas</button></div><div class="player-switches"><div class="protection-control smooth-control" title="Ao trocar de música (clique, próxima ou Avançar sozinho), a nova entra no primeiro som e as duas se misturam pela duração escolhida. A que sai só começa a baixar quando a nova já está tocando."><button id="smoothToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="smoothLabel"><span class="switch-thumb"></span></button><label id="smoothLabel" for="smoothToggle">Troca suave</label><select id="smoothSeconds" aria-label="Duração da troca suave"><option value="2">2 s</option><option value="3" selected>3 s</option><option value="5">5 s</option><option value="8">8 s</option></select></div><div class="protection-control"><button id="autoNextToggle" type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="autoNextLabel"><span class="switch-thumb"></span></button><label id="autoNextLabel" for="autoNextToggle">Avançar sozinho</label></div></div></div>
+      </section>
+
+      <section id="mixerPanel" class="advanced-panel scroll-panel mixer-panel" role="tabpanel" tabindex="0" aria-labelledby="tabMixer" hidden>
+        <div class="panel-topline"><h2>MIXER · DOIS DECKS</h2><span class="panel-caption">Carregue as músicas na aba Player, pelos botões A e B de cada linha</span></div>
+        <div id="mixerDecks" class="mixer-decks"></div>
+        <div class="crossfader-row"><span class="crossfader-side">A</span><input id="crossfader" type="range" min="0" max="1000" step="1" value="500" aria-label="Crossfader: deck A à esquerda, deck B à direita" title="Arraste para passar de um deck ao outro. Duplo clique: centro (os dois inteiros)." /><span class="crossfader-side">B</span><button id="crossfaderCenter" type="button" class="compact-button">Centro</button></div>
+        <p id="mixerLoop" class="panel-note" hidden></p>
       </section>
 
       <section id="eqPanel" class="advanced-panel eq-panel" role="tabpanel" aria-labelledby="tabEq" hidden>

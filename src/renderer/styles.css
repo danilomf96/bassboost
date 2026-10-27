@@ -506,3 +506,41 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .app-shell.is-mini { grid-template-rows: minmax(0, 1fr) 40px; padding-top: 8px; }
 .app-shell.is-mini :is(.app-header, .panel-tabs, .response-panel, .loop-row, .spectrum, .output-row, .cue-bar, .track-list, .player-panel > .panel-footline, #bypassButton, .toolbar .protection-control, .persistence-info, .fade-control select) { display: none; }
 .app-shell.is-mini .fade-button { border-right: 1px solid #44443d; border-radius: var(--radius-button); }
+
+/* Mixer: dois decks lado a lado, cada um com o EQ de três bandas em faixas horizontais, e o crossfader embaixo. */
+.app-shell[data-tab="tabMixer"] { grid-template-rows: 24px 30px minmax(180px, 1fr) 40px; }
+.app-shell[data-tab="tabMixer"] .response-panel { display: none; }
+@media (max-height: 490px) { .app-shell[data-tab="tabMixer"] { grid-template-rows: 22px 28px minmax(170px, 1fr) 34px; } }
+.mixer-panel { padding-top: 11px; }
+.mixer-panel .panel-topline { margin-bottom: 8px; }
+.mixer-decks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.deck { display: grid; align-content: start; gap: 7px; min-width: 0; padding: 9px 12px; border: 1px solid #34382f; border-radius: 9px; background: #141813; }
+.deck.is-active { border-color: #a26c31; }
+.deck-head { display: flex; align-items: center; gap: 8px; }
+.deck-head h3 { color: #c0c6b9; font-size: 10px; font-weight: 600; letter-spacing: 1.5px; }
+.deck.is-playing .deck-head h3 { color: var(--color-amber-bright); }
+.deck-head .track-meta { margin-left: auto; }
+.deck-eq-reset { flex: none; padding: 0; font-size: 10px; }
+.deck-title { min-height: 17px; overflow: hidden; color: var(--color-amber-bright); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.deck-title.is-empty { color: #7d8577; font-size: 11px; font-weight: 400; }
+.deck-line { display: flex; align-items: center; gap: 10px; }
+.deck-eq { display: grid; gap: 2px; }
+.deck-band { display: grid; grid-template-columns: 38px minmax(0, 1fr) 36px 38px; align-items: center; gap: 8px; color: #a9b39c; font: 10px var(--font-mono); }
+.deck-band input[type="range"] { width: 100%; height: 22px; margin: 0; }
+.deck-band output { color: var(--color-amber-bright); font: 10px var(--font-ui); font-variant-numeric: tabular-nums; text-align: right; }
+.deck-band.is-killed output { color: var(--color-error); }
+.deck-band.is-killed input[type="range"] { opacity: .4; }
+.deck-band-name { color: #8d9585; font: 10px var(--font-ui); }
+.kill-button { padding: 2px 0; border: 1px solid #4a4e42; border-radius: 4px; background: #1d211b; color: #99a18f; font: 700 9px var(--font-ui); letter-spacing: .5px; }
+.kill-button:hover { border-color: var(--color-amber); color: var(--color-amber-bright); }
+.kill-button[aria-pressed="true"] { border-color: #b3523f; background: #4a2119; color: #ffb3a3; }
+.crossfader-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 5px 12px; border: 1px solid #34382f; border-radius: 9px; background: #141813; }
+.crossfader-row input[type="range"] { flex: 1; min-width: 0; height: 22px; margin: 0; }
+.crossfader-side { color: var(--color-amber-bright); font: 700 12px var(--font-ui); }
+/* Botões A e B de cada música da lista: só existem onde há Mixer (perfis Eventos e Pro, janela cheia). */
+.deck-button { width: 22px; padding: 0; border: 0; background: transparent; color: #7d8577; font: 700 10px var(--font-ui); }
+.deck-button:hover:not(:disabled) { color: var(--color-amber-bright); }
+.deck-button.is-loaded { color: var(--color-amber); text-decoration: underline; }
+.deck-button:disabled { opacity: .3; }
+.app-shell[data-profile="player"] .deck-button, .app-shell.is-mini .deck-button { display: none; }
+@media (max-width: 730px) { .mixer-decks { gap: 8px; } .deck { padding: 8px; } .deck-line { gap: 6px; } }

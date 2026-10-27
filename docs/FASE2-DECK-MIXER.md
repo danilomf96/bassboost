@@ -70,3 +70,13 @@ cada faixa ─ envio PFL (0/1) ─ barramento de pré-escuta ─ MediaStreamDest
 - Vigia: se o contexto parar depois de ter tocado, tenta `resume()` e só mostra o alerta se não voltar em 1,5 s. Cada play chama `mixer.resume()` antes.
 - **Adiado para a 2c:** o limitador de segurança e a classe `Deck`. Sem EQ nem ganho extra, nada passa de 0 dBFS no grafo, e o limitador alteraria o som do palco numa etapa que deve soar igual. O `Deck` só ganha função com os controles por deck.
 - Teste: o cenário do cruzamento amostrava por tempo fixo e corria contra o "Avançar sozinho" (a música B chega ao ponto de avanço em ~5 s). Agora amostra até o cruzamento terminar.
+
+## Registro da 2c (feita)
+
+- **Áudio** (`47c2d09`): `mix-math.js` (EQ de −24 a +6 dB com kill, crossfader de topo plano), uma faixa por fonte no `Mixer` (EQ → crossfader → fader) e o limitador no mestre (−1 dBFS, razão 20:1).
+- **Interface:** aba **Mixer** (perfis Eventos e Pro), botões **A/B** na lista, `js/mixer-panel.js` para o desenho e `player.js` para as ações (`loadToDeck`, `playDeck`, `ejectDeck`, `activateDeck`). A música de cada deck vem do `src` do `<audio>`, sem estado novo.
+- **Crossfader de topo plano**, não potência igual: no centro os dois decks valem 100%, então um deck sozinho soa igual ao de antes e o centro é o ponto neutro. Com duas músicas juntas, o centro soma mais (cerca de +3 dB); o volume geral compensa.
+- **Regras de convivência com o automático:** com um deck tocando à mão, clicar numa música da lista e o "Avançar sozinho" não sobrescrevem o outro deck; o player passa a mostrar o deck que continua no ar quando o ativo pausa ou acaba.
+- **Limite conhecido:** o loop (`LoopEngine`) não passa pelo crossfader e o EQ dos decks não age nele. Não é possível tocar um deck com o loop tocando (o programa avisa).
+- **Layout:** a curva do APO some enquanto a aba Mixer está aberta (`data-tab` no `appShell`), para os decks caberem em 820 × 560.
+- **Adiado para a 2d:** ganho automático por LUFS (trim por deck) e PFL (pré-escuta de um deck ao vivo). A classe `Deck` continua desnecessária: o estado de cada deck cabe no `<audio>` e na faixa do `Mixer`.

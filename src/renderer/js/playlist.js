@@ -44,13 +44,22 @@
         main.append(number, name, meta, ext);
         const cueButton = document.createElement('button'); cueButton.type = 'button'; cueButton.className = 'cue-button'; cueButton.dataset.cue = String(i); cueButton.title = 'Pré-ouvir só no fone'; cueButton.setAttribute('aria-label', `Pré-ouvir ${item.name} no fone`); cueButton.disabled = item.missing;
         cueButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H5v-1a7 7 0 0 1 14 0v1h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z" /></svg>';
+        // Carregar a música num deck do Mixer (perfis Eventos e Pro).
+        const deckButtons = [0, 1].map(deck => {
+          const button = document.createElement('button'); button.type = 'button'; button.className = 'deck-button'; button.textContent = 'AB'[deck];
+          button.title = `Carregar no deck ${'AB'[deck]} do Mixer`; button.setAttribute('aria-label', `Carregar ${item.name} no deck ${'AB'[deck]}`); button.disabled = item.missing;
+          button.dataset.loadDeck = String(deck); button.dataset.index = String(i);
+          return button;
+        });
         const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'remove-band'; remove.dataset.removeTrack = item.id; remove.textContent = '×'; remove.setAttribute('aria-label', `Remover ${item.name}`);
-        row.append(main, cueButton, remove); list.append(row);
+        row.append(main, ...deckButtons, cueButton, remove); list.append(row);
       });
     }
     P.renderCue();
     P.renderLoop();
-    [...list.children].forEach((row, i) => { row.classList.toggle('is-current', i === player.index); if (i === player.index) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current'); });
+    [...list.children].forEach((row, i) => {
+      for (const button of row.querySelectorAll('.deck-button')) button.classList.toggle('is-loaded', P.deckTrack(Number(button.dataset.loadDeck))?.id === player.tracks[i].id);
+      row.classList.toggle('is-current', i === player.index); if (i === player.index) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current'); });
   }
   function renderProgress() {
     const { duration, currentTime } = player.media;
@@ -72,6 +81,7 @@
       for (const engine of engines()) stopEngine(engine);
       player.audio = decks[0]; player.media = player.audio; renderProgress();
     }
+    P.dropOrphanDecks();
     renderPlayer();
     analyzeNext();
   }
@@ -119,6 +129,8 @@
   $('trackList').addEventListener('click', async event => {
     const play = event.target.closest('[data-play]');
     if (play) { P.playIndex(Number(play.dataset.play)); return; }
+    const load = event.target.closest('[data-load-deck]');
+    if (load) { P.loadToDeck(Number(load.dataset.loadDeck), Number(load.dataset.index)); return; }
     const cueButton = event.target.closest('[data-cue]');
     if (cueButton) { P.cueTrack(Number(cueButton.dataset.cue)); return; }
     const remove = event.target.closest('[data-remove-track]');

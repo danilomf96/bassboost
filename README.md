@@ -37,6 +37,12 @@ Sair do Player verifica o APO de novo e reaplica os ajustes salvos. Trocar para 
 
 O botão **Mini** do player (ou a tecla **M**) reduz a janela para 560 × 210 px, sempre no topo, só com título, anterior/tocar/próxima, barra de progresso, volume do player e os botões FADE IN, FADE OUT e APRESENTADOR, com as durações já escolhidas. **Expandir** (ou **M**) volta ao tamanho e à aba de antes, também se a janela estava maximizada. Se o programa for fechado em mini, abre em mini.
 
+## Mixer (dois decks)
+
+Nos perfis **Eventos** e **Pro** (não no Player) a aba **Mixer** tem dois decks. Cada linha da lista do Player ganha os botões **A** e **B**, que carregam a música no deck, parada no primeiro som. No Mixer cada deck mostra título, tom, BPM e tempo, toca ou pausa por conta própria, tem barra de posição, **Ejetar** e um EQ de três bandas (grave 100 Hz, médio 1 kHz, agudo 8 kHz, de −24 a +6 dB) com **KILL**, que corta a banda por inteiro sem perder o valor escolhido. O **crossfader** passa de um deck ao outro; no centro os dois ficam inteiros, como numa mesa de DJ (duplo clique ou **Centro** volta ao meio). Tudo nasce neutro: com o EQ em 0 dB e o crossfader no centro o som é o do arquivo.
+
+O player mostra o deck que entrou por último e passa para o outro quando ele pausa ou acaba. Com um deck tocando à mão, clicar numa música da lista não sobrescreve o outro: o programa avisa. O crossfader e o EQ valem para os decks A e B, não para a música com loop. Uma saída com ganho (EQ positivo ou duas músicas somadas) passa por um limitador de segurança em −1 dBFS. A curva do Equalizer APO fica escondida enquanto a aba Mixer está aberta.
+
 ## Knobs e atalhos
 
 - **Arraste em círculo:** o ponteiro acompanha o ângulo relativo ao ponto segurado. Clicar não salta o valor. O arrasto vertical deixou de ser o padrão; à direita do centro, subir reduz o valor; à esquerda, subir aumenta.
@@ -198,6 +204,7 @@ src/renderer/                        interface em pt-BR
   js/spectrum.js                       espectro do deck ativo
   js/outputs.js                        saídas do palco e do fone, pré-escuta
   js/loop-editor.js                    editor do loop da música atual
+  js/mixer-panel.js                    aba Mixer: dois decks, EQ por deck e crossfader
   js/app.js                            knobs, EQ, canais, ambientes e preparação do APO
 build/icon.ico                       sete imagens PNG, 16 a 256 px
 scripts/                             gerar-icone, build, install-electron e criar-atalho.ps1

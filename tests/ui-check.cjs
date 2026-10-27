@@ -540,6 +540,86 @@ async function scenario(mode, action, prepare) {
         await page.waitForTimeout(80);
       }
     });
+    await check('mixer: carrega A e B pela lista, toca os dois, crossfader e EQ por deck, e o player segue o deck que continua no ar', async () => {
+      const snapshot = () => page.evaluate(() => window.laquilaMix.snapshot());
+      await page.click('#tabMixer');
+      assert.equal(await page.locator('#mixerPanel').isVisible(), true);
+      for (const i of [0, 1]) if (await page.locator(`#deck${i}Eject`).isEnabled()) await page.click(`#deck${i}Eject`);
+      for (const i of [0, 1]) {
+        await page.waitForFunction(id => document.getElementById(id).textContent.startsWith('Vazio'), `deck${i}Title`);
+        assert.equal(await page.locator(`#deck${i}Play`).isDisabled(), true);
+      }
+      assert.deepEqual(await page.locator('#deck0 .deck-band output').allTextContents(), ['0', '0', '0'], 'o EQ nasce em 0 dB');
+      await page.click('#tabPlayer');
+      await page.click('#trackList li:nth-child(1) .deck-button[data-load-deck="0"]');
+      await page.click('#trackList li:nth-child(2) .deck-button[data-load-deck="1"]');
+      assert.equal(await page.locator('#trackList li:nth-child(1) .deck-button[data-load-deck="0"].is-loaded').count(), 1);
+      assert.equal(await page.locator('#trackList li:nth-child(2) .deck-button[data-load-deck="1"].is-loaded').count(), 1);
+      assert.equal(await page.locator('#trackList li:nth-child(1) .deck-button[data-load-deck="1"].is-loaded').count(), 0);
+      assert.equal(await page.locator('#nowTitle').textContent(), 'Mix A', 'sem nada tocando, o primeiro deck carregado vira o do player');
+      await page.click('#tabMixer');
+      await page.waitForFunction(() => document.getElementById('deck0Title').textContent === 'Mix A' && document.getElementById('deck1Title').textContent === 'Mix B');
+      // Mix B waits on its first sound (1 s of silence skipped), as the Troca suave does.
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[1].time >= 0.95);
+      await page.waitForFunction(() => document.getElementById('deck1Time').textContent === '0:01');
+      await page.click('#deck0Play');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[0].playing);
+      await page.waitForFunction(() => document.getElementById('deck0Play').getAttribute('aria-label') === 'Pausar deck A');
+      await page.click('#deck1Play');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[1].playing);
+      let state = await snapshot();
+      assert.deepEqual(state.decks.filter(deck => deck.playing).map(deck => deck.deck), ['A', 'B'], 'os dois decks tocam juntos');
+      assert.equal(state.decks.find(deck => deck.active).deck, 'B', 'o player mostra o deck que acabou de entrar');
+      assert.equal(await page.locator('#nowTitle').textContent(), 'Mix B');
+      const overflow = await page.evaluate(() => ({ height: innerHeight, scrollHeight: document.documentElement.scrollHeight, width: innerWidth, scrollWidth: document.documentElement.scrollWidth }));
+      assert.ok(overflow.scrollHeight <= overflow.height + 1 && overflow.scrollWidth <= overflow.width + 1, JSON.stringify(overflow));
+      await page.screenshot({ path: path.join(artifacts, 'mixer-820x560.png') });
+      // With a deck on the air by hand, the playlist cannot overwrite the other one by accident.
+      await page.click('#tabPlayer');
+      await page.click('#trackList li:nth-child(3) .track-main');
+      await page.waitForFunction(() => document.getElementById('notification').textContent.includes('outro deck está tocando'));
+      await page.click('#trackList li:nth-child(3) .deck-button[data-load-deck="0"]');
+      await page.waitForFunction(() => document.getElementById('notification').textContent.includes('deck A está tocando'));
+      assert.deepEqual((await snapshot()).decks.filter(deck => deck.playing).map(deck => deck.deck), ['A', 'B']);
+      assert.equal(await page.locator('#nowTitle').textContent(), 'Mix B');
+      // Crossfader.
+      await page.click('#tabMixer');
+      await page.locator('#crossfader').evaluate(input => { input.value = '1000'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      state = await snapshot();
+      assert.deepEqual([state.crossfader, state.decks[0].crossfade, state.decks[1].crossfade], [1, 0, 1]);
+      await page.click('#crossfaderCenter');
+      state = await snapshot();
+      assert.deepEqual([state.crossfader, state.decks[0].crossfade, state.decks[1].crossfade], [0.5, 1, 1]);
+      assert.equal(await page.inputValue('#crossfader'), '500');
+      // EQ of deck A only: value, KILL (keeps the chosen value), reset and double click.
+      await page.locator('#deck0EqMid').evaluate(input => { input.value = '-12'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      assert.equal(await page.locator('#deck0EqValueMid').textContent(), '-12');
+      assert.deepEqual((await snapshot()).decks[0].eq.mid, { db: -12, kill: false });
+      await page.click('#deck0KillMid');
+      assert.equal(await page.locator('#deck0EqValueMid').textContent(), 'KILL');
+      state = await snapshot();
+      assert.deepEqual(state.decks[0].eq.mid, { db: -12, kill: true });
+      assert.deepEqual(state.decks[1].eq.mid, { db: 0, kill: false }, 'o EQ do deck B não mexe');
+      await page.click('#deck0EqReset');
+      assert.deepEqual((await snapshot()).decks[0].eq, { low: { db: 0, kill: false }, mid: { db: 0, kill: false }, high: { db: 0, kill: false } });
+      assert.equal(await page.inputValue('#deck0EqMid'), '0');
+      await page.locator('#deck0EqLow').evaluate(input => { input.value = '3'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      assert.equal(await page.locator('#deck0EqValueLow').textContent(), '+3');
+      await page.locator('#deck0EqLow').dblclick();
+      assert.equal(await page.inputValue('#deck0EqLow'), '0');
+      assert.deepEqual((await snapshot()).decks[0].eq.low, { db: 0, kill: false });
+      // The active deck pauses: the player follows the one still on the air.
+      await page.click('#deck1Play');
+      await page.waitForFunction(() => !window.laquilaMix.snapshot().decks[1].playing && window.laquilaMix.snapshot().decks[0].active);
+      assert.equal(await page.locator('#nowTitle').textContent(), 'Mix A');
+      // Eject the deck on the air: it stops, empties, and the player moves to the other loaded deck.
+      await page.click('#deck0Eject');
+      await page.waitForFunction(() => !window.laquilaMix.snapshot().decks[0].playing && document.getElementById('deck0Title').textContent.startsWith('Vazio'));
+      assert.equal(await page.locator('#nowTitle').textContent(), 'Mix B');
+      await page.click('#deck1Eject');
+      await page.waitForFunction(() => document.getElementById('deck1Title').textContent.startsWith('Vazio'));
+      assert.equal(await page.locator('#nowTitle').textContent(), 'Nenhuma música tocando');
+    });
   }, async dir => {
     // 8 s mono tones; Mix B starts with 1 s of silence.
     const music = path.join(dir, 'musicas');
@@ -605,7 +685,7 @@ async function scenario(mode, action, prepare) {
       assert.equal(await page.locator('#profileSelect').inputValue(), 'player');
       assert.equal(await visible(page, 'setupOverlay'), false);
       assert.equal(await visible(page, 'setupButton'), false);
-      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'bassKnob', 'bypassButton', 'protectionToggle', 'responseCanvas']) assert.equal(await visible(page, id), false, id);
+      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'tabMixer', 'bassKnob', 'bypassButton', 'protectionToggle', 'responseCanvas']) assert.equal(await visible(page, id), false, id);
       for (const id of ['tabMain', 'tabPlayer', 'tabHealth', 'volumeKnob', 'fadeInButton', 'fadeOutButton', 'presenterButton']) assert.equal(await visible(page, id), true, id);
       assert.equal(await app.evaluate(() => global.__qaController.getStatus().apoState), 'disabled');
       await assert.rejects(fs.access(path.join(dir, 'config', 'bassboost.txt')), { code: 'ENOENT' }, 'o Player não grava nada no APO');
@@ -632,7 +712,7 @@ async function scenario(mode, action, prepare) {
       await page.locator('#profileSelect').selectOption('pro');
       await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
       assert.match(await fs.readFile(file, 'utf8'), /Filter/);
-      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'bassKnob', 'bypassButton', 'responseCanvas']) assert.equal(await visible(page, id), true, id);
+      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'tabMixer', 'bassKnob', 'bypassButton', 'responseCanvas']) assert.equal(await visible(page, id), true, id);
       await page.locator('#profileSelect').selectOption('player');
       await page.waitForFunction(label => document.getElementById('statusText').textContent === label, PLAYER_LABEL);
       assert.doesNotMatch(await fs.readFile(file, 'utf8'), /Filter/);
@@ -684,6 +764,7 @@ async function scenario(mode, action, prepare) {
       assert.equal(await visible(page, 'setupButton'), true);
       for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'bassKnob', 'responseCanvas']) assert.equal(await visible(page, id), false, id);
       assert.equal(await visible(page, 'volumeKnob'), true);
+      assert.equal(await visible(page, 'tabMixer'), true, 'o Mixer não depende do APO');
       await noScrollOverflow(page);
       await page.screenshot({ path: path.join(artifacts, 'perfil-eventos-sem-apo-820x560.png') });
       await page.locator('#setupButton').click();
