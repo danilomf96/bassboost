@@ -40,7 +40,7 @@
           meta.append(key);
         }
         if (analyzer.current !== item.id && item.analysis?.bpm) meta.append(Object.assign(document.createElement('span'), { className: 'track-bpm', textContent: `${item.analysis.bpm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} BPM` }));
-        const ext = document.createElement('span'); ext.className = 'track-ext'; ext.textContent = item.ext.toUpperCase();
+        const ext = document.createElement('span'); ext.className = item.kind === 'video' ? 'track-ext is-video' : 'track-ext'; ext.textContent = item.ext.toUpperCase();
         main.append(number, name, meta, ext);
         const cueButton = document.createElement('button'); cueButton.type = 'button'; cueButton.className = 'cue-button'; cueButton.dataset.cue = String(i); cueButton.title = 'Pré-ouvir só no fone'; cueButton.setAttribute('aria-label', `Pré-ouvir ${item.name} no fone`); cueButton.disabled = item.missing;
         cueButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H5v-1a7 7 0 0 1 14 0v1h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z" /></svg>';
@@ -90,7 +90,7 @@
   // som, LUFS, BPM e tom na roda de Camelot) fica salvo na playlist ao lado do loop. Não toca na reprodução nem no loop.
   async function analyzeNext() {
     if (analyzer.busy || !api || !analysis) return;
-    const track = player.tracks.find(item => !item.missing && !item.analysis && !analyzer.failed.has(item.id));
+    const track = player.tracks.find(item => !item.missing && !item.analysis && item.analyzable !== false && !analyzer.failed.has(item.id));
     if (!track) return;
     analyzer.busy = true; analyzer.current = track.id;
     renderPlayer();
@@ -114,6 +114,7 @@
   function describeTrack(track) {
     const info = track.analysis;
     if (track.missing) return '';
+    if (track.analyzable === false) return 'Arquivo grande demais para analisar: toca normalmente, mas sem BPM, tom nem ganho automático.';
     if (!info) return analyzer.failed.has(track.id) ? 'Não foi possível analisar esta música.' : 'Análise pendente.';
     const level = value => value >= 0.6 ? 'alta' : value >= 0.3 ? 'média' : 'baixa';
     const time = seconds => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, '0').replace('.', ',')}`;

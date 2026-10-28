@@ -5,7 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { AudioController } = require('./sistema/system-audio');
 const health = require('./health');
-const { MusicLibrary, EXTENSIONS, serveTrack } = require('./library');
+const { MusicLibrary, EXTENSIONS, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, serveTrack } = require('./library');
 
 let window;
 let tray;
@@ -141,7 +141,7 @@ else {
     });
     handleData('bassboost:addMusic', async (...args) => {
       if (args.length) throw new Error('Solicitação inválida.');
-      const choice = await dialog.showOpenDialog(window, { title: 'Adicionar músicas', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Músicas', extensions: EXTENSIONS }] });
+      const choice = await dialog.showOpenDialog(window, { title: 'Adicionar músicas e vídeos', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Músicas e vídeos', extensions: EXTENSIONS }, { name: 'Músicas', extensions: AUDIO_EXTENSIONS }, { name: 'Vídeos', extensions: VIDEO_EXTENSIONS }] });
       if (choice.canceled) return { added: 0, skipped: 0, tracks: await library.list() };
       const result = await library.add(choice.filePaths);
       return { ...result, tracks: await library.list() };

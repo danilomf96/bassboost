@@ -10,17 +10,22 @@
   const P = L.player = {};
   const mixer = new window.LaquilaMixer();
   const loopEngine = new LoopEngine(mixer.context);
-  // Two <audio> decks: player.audio is the active one; the other receives the next track during a smooth change (Troca suave).
-  const decks = [new Audio(), new Audio()];
+  // Two media decks (<video> elements: they play audio files too and also carry the picture of a video): player.audio is the active
+  // one; the other receives the next track during a smooth change (Troca suave) or waits cued in the Estúdio (Preview).
+  const decks = [document.createElement('video'), document.createElement('video')];
   const player = { audio: decks[0], level: 1, tracks: [], index: -1, scrubbing: false, loopOn: true, taps: [], loopTrackId: '', reportedPlaying: false };
   player.media = player.audio;
   for (const deck of decks) {
-    deck.preload = 'metadata';
+    deck.preload = 'metadata'; deck.playsInline = true;
     deck.crossOrigin = 'anonymous'; // Required to route the audio through Web Audio (see laquila-media CORS headers).
   }
   decks.forEach((deck, i) => mixer.attach(deck, i ? 'b' : 'a'));
   mixer.attach(loopEngine);
   mixer.onProblem = stopped => setAlert('mixer', stopped ? 'A saída de áudio do player parou e não voltou sozinha. Escolha a saída do palco de novo ou reinicie o programa.' : '');
+  // A file the decoder refuses. For video the usual cause is the codec (phones record H.265/HEVC, which this player cannot decode).
+  const failMessage = (track, tail = '') => track.kind === 'video'
+    ? `Não foi possível reproduzir o vídeo "${track.name}". O programa toca MP4 em H.264 e WebM; vídeo em H.265 (HEVC), comum em celular, precisa ser convertido.${tail}`
+    : `Não foi possível tocar "${track.name}".${tail || ' Confira se o arquivo abre em outro programa.'}`;
   const trackURL = track => 'laquila-media://track/' + encodeURIComponent(track.id);
   const clock = seconds => Number.isFinite(seconds) && seconds >= 0 ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
   const currentTrack = () => player.tracks[player.index] || null;
@@ -115,7 +120,7 @@
     } catch (error) {
       if (mix.transition !== transition) return;
       settle(); // still loading: drops the new track, the old one keeps playing at full level
-      if (error.name !== 'AbortError') notify(`Não foi possível tocar "${track.name}". A música que estava tocando continua.`);
+      if (error.name !== 'AbortError') notify(failMessage(track, ' A música que estava tocando continua.'));
     }
     P.renderPlayer();
   }
@@ -145,7 +150,7 @@
         await mixer.resume();
         await player.audio.play();
       }
-    } catch (error) { if (error.name !== 'AbortError') notify(`Não foi possível tocar "${track.name}".`); }
+    } catch (error) { if (error.name !== 'AbortError') notify(track.kind === 'video' ? failMessage(track) : `Não foi possível tocar "${track.name}".`); }
     P.renderPlayer();
   }
   function stopElement(element = player.audio) { element.pause(); element.removeAttribute('src'); element.load(); }
@@ -234,7 +239,12 @@
     const i = $('autoNextToggle').getAttribute('aria-checked') === 'true' && !otherDeckPlaying() ? nextPlayable(player.index) : -1;
     if (i >= 0) playIndex(i); else { P.renderPlayer(); P.renderProgress(); }
   });
-  onMedia('error', () => { const track = currentTrack(); if (track && player.audio.getAttribute('src')) notify(`Não foi possível tocar "${track.name}". Confira se o arquivo abre em outro programa.`); P.renderPlayer(); });
+  decks.forEach((deck, i) => deck.addEventListener('error', () => {
+    const track = deckTrack(i);
+    if (!track || !deck.getAttribute('src')) return;
+    notify(failMessage(track));
+    P.renderPlayer();
+  }));
   // Quando o deck ativo para (pausa ou fim) e o outro está tocando, o player passa a mostrar o que continua no ar.
   for (const deck of decks) for (const name of ['pause', 'ended']) deck.addEventListener(name, () => {
     const other = decks.findIndex(item => item !== deck);

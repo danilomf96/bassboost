@@ -17,7 +17,7 @@
   }
   function renderLoop() {
     const track = currentTrack();
-    const usable = Boolean(track) && !track.missing;
+    const usable = Boolean(track) && !track.missing && track.kind !== 'video';
     for (const id of ['loopBpm', 'loopDetect', 'loopTap', 'loopStart', 'loopMark', 'loopBeats']) $(id).disabled = !usable;
     if (track?.id !== player.loopTrackId) {
       // Another track: show its saved loop (or empty fields).
@@ -39,7 +39,8 @@
       const end = bpm.loopEnd(track.loop);
       warning = Number.isFinite(duration) && end > duration;
       text = warning ? `O fim do loop (${seconds3(end)} s) passa do fim da música.` : `${seconds3(track.loop.start)} → ${seconds3(end)} s · ${seconds3(end - track.loop.start)} s`;
-    } else if (!text && usable) text = 'Informe o BPM e o início para criar o loop.';
+    } else if (!text && track?.kind === 'video') text = 'O loop vale só para músicas.';
+    else if (!text && usable) text = 'Informe o BPM e o início para criar o loop.';
     info.textContent = text;
     info.classList.toggle('is-warning', warning);
     region.hidden = !(track?.loop && Number.isFinite(duration) && duration > 0);

@@ -9,15 +9,22 @@ const { atomicWrite } = require('./sistema/system-audio');
 const { cleanLoop } = require('../shared/bpm');
 const { cleanAnalysis } = require('../shared/analysis');
 
-// Formats Chromium decodes out of the box. WMA/AC3 are not supported by Electron.
-const EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus'];
+// Formats Chromium decodes out of the box. WMA/AC3 are not supported by Electron; neither is H.265/HEVC video (many phones record it).
+// A .mov plays only when it holds H.264, so it is served as MP4 and a failure is reported by the player.
+const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus'];
+const VIDEO_EXTENSIONS = ['mp4', 'm4v', 'webm', 'mov'];
+const EXTENSIONS = [...AUDIO_EXTENSIONS, ...VIDEO_EXTENSIONS];
+// The analysis (and the loop) decode the whole file into memory: above these sizes the file is played but never analysed.
+const MAX_ANALYSIS_BYTES = Object.freeze({ audio: 200 * 1024 * 1024, video: 80 * 1024 * 1024 });
 const MAX_TRACKS = 500;
 
 const extensionOf = file => path.extname(file).slice(1).toLowerCase();
 const titleOf = file => path.basename(file, path.extname(file));
+const kindOf = file => VIDEO_EXTENSIONS.includes(extensionOf(file)) ? 'video' : 'audio';
 
 class MusicLibrary {
-  constructor(directory) {
+  constructor(directory, { maxAnalysisBytes = MAX_ANALYSIS_BYTES } = {}) {
+    this.maxAnalysisBytes = maxAnalysisBytes;
     this.file = path.join(directory, 'playlist.json');
     this.tracks = [];
     this.queue = Promise.resolve();
@@ -54,9 +61,10 @@ class MusicLibrary {
   // The renderer never sees file paths, only ids, names and whether the file is still there.
   async list() {
     return Promise.all(this.tracks.map(async track => {
-      let missing = false;
-      try { missing = !(await fs.stat(track.path)).isFile(); } catch { missing = true; }
-      return { id: track.id, name: titleOf(track.path), ext: extensionOf(track.path), missing, loop: track.loop ? { ...track.loop } : null, analysis: track.analysis || null };
+      let missing = false, size = 0;
+      try { const stat = await fs.stat(track.path); missing = !stat.isFile(); size = stat.size; } catch { missing = true; }
+      const kind = kindOf(track.path);
+      return { id: track.id, name: titleOf(track.path), ext: extensionOf(track.path), kind, size, analyzable: size <= this.maxAnalysisBytes[kind], missing, loop: track.loop ? { ...track.loop } : null, analysis: track.analysis || null };
     }));
   }
   async add(paths) {
@@ -84,6 +92,7 @@ class MusicLibrary {
   async setLoop(id, loop) {
     const track = this.tracks.find(item => item.id === id);
     if (!track) throw new Error('Música não encontrada na playlist.');
+    if (loop !== null && kindOf(track.path) === 'video') throw new Error('O loop só vale para músicas, não para vídeos.');
     if (loop === null) delete track.loop;
     else {
       const cleaned = cleanLoop(loop);
@@ -105,7 +114,7 @@ class MusicLibrary {
   resolve(id) { return this.tracks.find(track => track.id === id)?.path || null; }
 }
 
-const MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg' };
+const MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm' };
 
 // Serves a track with HTTP range support: without 206 answers Chromium cannot seek and would buffer the whole song.
 async function serveTrack(file, rangeHeader) {
@@ -125,4 +134,4 @@ async function serveTrack(file, rangeHeader) {
   return new Response(Readable.toWeb(createReadStream(file, { start, end })), { status, headers });
 }
 
-module.exports = { MusicLibrary, EXTENSIONS, MAX_TRACKS, serveTrack };
+module.exports = { MusicLibrary, EXTENSIONS, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, MAX_ANALYSIS_BYTES, MAX_TRACKS, serveTrack };

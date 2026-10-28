@@ -874,6 +874,47 @@ async function scenario(mode, action, prepare) {
       assert.equal(await visible(page, 'setupOverlay'), false);
     });
   }, withProfile('eventos'));
+  // Vídeo (fase 3): dois MP4 reais gravados pelo próprio Electron (tests/fixtures) e um arquivo quebrado.
+  await scenario('ready', async ({ page }) => {
+    await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
+    await check('vídeo: entra na playlist, é analisado, toca com imagem, busca por faixa de bytes e não aceita loop', async () => {
+      await page.click('#tabPlayer');
+      assert.equal(await page.locator('#trackList li').count(), 3);
+      assert.equal(await page.locator('#trackList li .track-ext.is-video').count(), 3, 'a extensão MP4 aparece destacada');
+      assert.deepEqual(await page.locator('#trackList li .track-ext').allTextContents(), ['MP4', 'MP4', 'MP4']);
+      for (let i = 0; i < 200 && !(await page.evaluate(() => window.bassboost.listMusic())).tracks.slice(0, 2).every(track => track.analysis); i++) await page.waitForTimeout(100);
+      const tracks = (await page.evaluate(() => window.bassboost.listMusic())).tracks;
+      assert.deepEqual(tracks.map(track => [track.kind, track.analyzable]), [['video', true], ['video', true], ['video', true]]);
+      assert.ok(tracks[0].analysis && tracks[0].analysis.lufs < 0, 'o áudio do MP4 foi analisado');
+      await page.click('#smoothToggle');
+      await page.click('#trackList li:nth-child(1) .track-main');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks.some(deck => deck.active && deck.playing));
+      await page.waitForFunction(() => window.Laquila.player.decks[0].videoWidth > 0 && window.Laquila.player.decks[0].currentTime > 0.2, null, { timeout: 10000 });
+      const picture = await page.evaluate(() => { const video = window.Laquila.player.decks[0]; return { width: video.videoWidth, height: video.videoHeight, duration: Math.round(video.duration * 10) / 10, tag: video.tagName }; });
+      assert.deepEqual(picture, { width: 320, height: 180, duration: 6.1, tag: 'VIDEO' }, 'o deck decodifica a imagem do MP4');
+      await page.locator('#seekBar').evaluate(input => { input.value = '500'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
+      await page.waitForFunction(() => window.Laquila.player.decks[0].currentTime > 2.9 && window.Laquila.player.decks[0].currentTime < 3.6);
+      assert.equal(await page.locator('#loopBpm').isDisabled(), true, 'sem loop para vídeo');
+      assert.equal(await page.locator('#loopInfo').textContent(), 'O loop vale só para músicas.');
+      await page.click('#playButton');
+    });
+    await check('vídeo: arquivo que o decodificador recusa avisa do codec e deixa o resto funcionar', async () => {
+      await page.click('#trackList li:nth-child(3) .track-main');
+      await page.waitForFunction(() => document.getElementById('notification').textContent.includes('H.265'));
+      assert.match(await page.locator('#notification').textContent(), /vídeo "Quebrado"/);
+      await page.click('#trackList li:nth-child(2) .track-main');
+      await page.waitForFunction(() => document.getElementById('nowTitle').textContent === 'Clipe B' && window.laquilaMix.snapshot().decks.some(deck => deck.active && deck.playing));
+      await page.click('#playButton');
+    });
+  }, async dir => {
+    const music = path.join(dir, 'musicas');
+    await fs.mkdir(music, { recursive: true });
+    await fs.copyFile(path.join(__dirname, 'fixtures', 'clip-a.mp4'), path.join(music, 'Clipe A.mp4'));
+    await fs.copyFile(path.join(__dirname, 'fixtures', 'clip-b.mp4'), path.join(music, 'Clipe B.mp4'));
+    await fs.writeFile(path.join(music, 'Quebrado.mp4'), Buffer.from('isto não é um vídeo MP4 de verdade'));
+    await fs.mkdir(path.join(dir, 'userData'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'userData', 'playlist.json'), JSON.stringify({ version: 1, tracks: ['Clipe A', 'Clipe B', 'Quebrado'].map((name, i) => ({ id: `6666666${i}-6666-6666-6666-666666666666`, path: path.join(music, name + '.mp4') })) }));
+  });
   await fs.writeFile(path.join(artifacts, 'ui-results.json'), JSON.stringify({ date: '2026-10-21', platform: process.platform, electron: require('electron/package.json').version, checks }, null, 2));
   console.log(`${checks.length} verificações de interface aprovadas. Evidências: qa-artifacts/`);
 })().catch(async error => {

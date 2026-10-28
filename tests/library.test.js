@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { MusicLibrary, MAX_TRACKS, serveTrack } = require('../src/main/library');
+const { MusicLibrary, MAX_TRACKS, MAX_ANALYSIS_BYTES, serveTrack } = require('../src/main/library');
 const analysis = require('../src/shared/analysis');
 const workRoot = path.join(__dirname, '.work');
 
@@ -138,4 +138,48 @@ test('loop por música: salva, valida, sobrevive à reabertura e pode ser removi
   assert.deepEqual((await reloaded.list())[0].loop, { bpm: 128, start: 4, beats: 16, enabled: true, grid: 0.25 });
   await reloaded.setLoop(track.id, null);
   assert.equal((await reloaded.list())[0].loop, null);
+});
+
+test('vídeos entram na playlist com o tipo e o tamanho, e o loop só vale para músicas', async t => {
+  const dir = await folder(t);
+  const library = new MusicLibrary(dir);
+  await library.load();
+  const mp4 = await song(dir, 'Institucional.mp4'), webm = await song(dir, 'Teaser.webm'), mov = await song(dir, 'Abertura.MOV'), mp3 = await song(dir, 'Fundo.mp3');
+  assert.deepEqual(await library.add([mp4, webm, mov, mp3]), { added: 4, skipped: 0 });
+  const listed = await library.list();
+  assert.deepEqual(listed.map(track => [track.name, track.ext, track.kind, track.size]), [['Institucional', 'mp4', 'video', 1], ['Teaser', 'webm', 'video', 1], ['Abertura', 'mov', 'video', 1], ['Fundo', 'mp3', 'audio', 1]]);
+  await assert.rejects(() => library.setLoop(listed[0].id, { bpm: 120, start: 0, beats: 16, enabled: true }), /só vale para músicas/);
+  await library.setLoop(listed[3].id, { bpm: 120, start: 0, beats: 16, enabled: true });
+  assert.ok((await library.list())[3].loop, 'a música continua aceitando loop');
+  await library.queue;
+  const reloaded = new MusicLibrary(dir);
+  await reloaded.load();
+  assert.deepEqual((await reloaded.list()).map(track => track.kind), ['video', 'video', 'video', 'audio'], 'o tipo vem da extensão e sobrevive ao recarregar');
+});
+
+test('arquivo grande demais para decodificar na memória é tocado mas não analisado', async t => {
+  const dir = await folder(t);
+  const library = new MusicLibrary(dir, { maxAnalysisBytes: { audio: 10, video: 4 } });
+  await library.load();
+  const small = path.join(dir, 'curto.mp4'), big = path.join(dir, 'longo.mp4'), song3 = path.join(dir, 'musica.mp3');
+  await fs.writeFile(small, 'abc'); await fs.writeFile(big, 'abcdefgh'); await fs.writeFile(song3, 'abcdefgh');
+  await library.add([small, big, song3]);
+  assert.deepEqual((await library.list()).map(track => [track.name, track.size, track.analyzable]), [['curto', 3, true], ['longo', 8, false], ['musica', 8, true]], 'o limite do vídeo é menor que o do áudio');
+});
+
+test('o tamanho padrão do limite de análise protege a memória: 200 MB de áudio e 80 MB de vídeo', () => {
+  assert.equal(MAX_ANALYSIS_BYTES.audio, 200 * 1024 * 1024);
+  assert.equal(MAX_ANALYSIS_BYTES.video, 80 * 1024 * 1024);
+  assert.ok(Object.isFrozen(MAX_ANALYSIS_BYTES));
+});
+
+test('serveTrack serve vídeo com o tipo certo e aceita faixa de bytes', async t => {
+  const dir = await folder(t);
+  const file = path.join(dir, 'clipe.mp4');
+  await fs.writeFile(file, '0123456789');
+  const response = await serveTrack(file, 'bytes=2-5');
+  assert.equal(response.status, 206);
+  assert.equal(response.headers.get('content-type'), 'video/mp4');
+  assert.equal(response.headers.get('content-range'), 'bytes 2-5/10');
+  assert.equal(await response.text(), '2345');
 });
