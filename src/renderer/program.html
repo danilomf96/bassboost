@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src laquila-media:; img-src laquila-media:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Laquila Program</title>
+    <link rel="stylesheet" href="program.css" />
+    <script src="../shared/studio.js" defer></script>
+    <script src="js/program.js" defer></script>
+  </head>
+  <body>
+    <main class="stage" aria-label="Saída de vídeo do Laquila Eventos">
+      <video id="layer0" muted playsinline preload="auto"></video>
+      <video id="layer1" muted playsinline preload="auto"></video>
+      <div id="coverBlack" class="cover cover-black"></div>
+      <img id="coverStandby" class="cover cover-standby" alt="" />
+    </main>
+  </body>
+</html>

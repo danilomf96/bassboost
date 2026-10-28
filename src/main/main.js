@@ -6,11 +6,15 @@ const { pathToFileURL } = require('node:url');
 const { AudioController } = require('./sistema/system-audio');
 const health = require('./health');
 const { MusicLibrary, EXTENSIONS, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, serveTrack } = require('./library');
+const { StudioSettings, ProgramWindow, STILL_EXTENSIONS } = require('./program');
+const { cleanFrame } = require('../shared/studio');
 
 let window;
 let tray;
 let controller;
 let library;
+let studio;
+let program;
 let initialization;
 let quitting = false;
 let closing = false;
@@ -22,10 +26,13 @@ let awake = null; // powerSaveBlocker id while the window is on screen
 const sameURL = (a, b) => a.toLowerCase() === b.toLowerCase();
 const root = path.join(__dirname, '..', '..');
 const pageURL = pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href;
-const allowedFiles = ['renderer/index.html', 'renderer/styles.css', 'renderer/js/core.js', 'renderer/js/loop-engine.js', 'renderer/js/health.js', 'renderer/js/profile.js', 'renderer/js/mixer.js', 'renderer/js/player.js', 'renderer/js/playlist.js', 'renderer/js/spectrum.js', 'renderer/js/outputs.js', 'renderer/js/loop-editor.js', 'renderer/js/mixer-panel.js', 'renderer/js/app.js', 'shared/pro-state.js', 'shared/audio-math.js', 'shared/bpm.js', 'shared/analysis.js', 'shared/mix-math.js'].map(file => pathToFileURL(path.join(__dirname, '..', file)).href);
+const programPage = path.join(__dirname, '..', 'renderer', 'program.html');
+const programURL = pathToFileURL(programPage).href;
+const allowedFiles = ['renderer/index.html', 'renderer/styles.css', 'renderer/js/core.js', 'renderer/js/loop-engine.js', 'renderer/js/health.js', 'renderer/js/profile.js', 'renderer/js/mixer.js', 'renderer/js/player.js', 'renderer/js/playlist.js', 'renderer/js/spectrum.js', 'renderer/js/outputs.js', 'renderer/js/loop-editor.js', 'renderer/js/mixer-panel.js', 'renderer/js/studio.js', 'renderer/js/app.js', 'renderer/program.html', 'renderer/program.css', 'renderer/js/program.js', 'shared/studio.js', 'shared/pro-state.js', 'shared/audio-math.js', 'shared/bpm.js', 'shared/analysis.js', 'shared/mix-math.js'].map(file => pathToFileURL(path.join(__dirname, '..', file)).href);
 
-// Music plays from laquila-media://track/<id>. Only files the user added to the playlist can be served.
-const MEDIA_PREFIX = 'laquila-media://track/';
+// Music and video play from laquila-media://track/<id>; the Program window's standby image comes from laquila-media://still/standby.
+// Only files the user added to the playlist (or chose as the standby image) can be served.
+const MEDIA_SCHEME = 'laquila-media://';
 protocol.registerSchemesAsPrivileged([{ scheme: 'laquila-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 function showWindow() {
@@ -82,19 +89,21 @@ else {
     // 'media' is granted only to the permission *check* so enumerateDevices shows output names; requests (getUserMedia) stay denied.
     session.defaultSession.setPermissionCheckHandler((_contents, permission) => permission === 'media');
     session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
-      callback({ cancel: !details.url.startsWith(MEDIA_PREFIX) && !allowedFiles.some(file => sameURL(file, details.url.split('#')[0])) });
+      callback({ cancel: !details.url.startsWith(MEDIA_SCHEME) && !allowedFiles.some(file => sameURL(file, details.url.split('#')[0])) });
     });
     library = new MusicLibrary(app.getPath('userData'));
+    studio = new StudioSettings(app.getPath('userData'));
     protocol.handle('laquila-media', request => {
       const url = new URL(request.url);
-      const file = url.hostname === 'track' ? library.resolve(decodeURIComponent(url.pathname.slice(1))) : null;
+      const file = url.hostname === 'track' ? library.resolve(decodeURIComponent(url.pathname.slice(1)))
+        : url.hostname === 'still' && url.pathname === '/standby' ? studio.standby || null : null;
       // CORS headers let the page analyse the audio (spectrum); without them Chromium hides the samples.
       const withCors = response => { response.headers.set('Access-Control-Allow-Origin', '*'); response.headers.set('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges'); return response; };
       if (!file) return withCors(new Response('Não encontrado', { status: 404 }));
       return serveTrack(file, request.headers.get('range')).catch(error => { console.error('laquila-media:', error.message); return new Response('Erro ao ler o arquivo', { status: 500 }); }).then(withCors);
     });
     controller = new AudioController({ userData: app.getPath('userData') });
-    initialization = Promise.all([library.load(), controller.initialize()]).catch(error => {
+    initialization = Promise.all([library.load(), studio.load(), controller.initialize()]).catch(error => {
       controller.apoState = 'error';
       controller.apoError = `Não foi possível iniciar: ${error.message}`;
     });
@@ -161,6 +170,49 @@ else {
       await library.setAnalysis(args[0], args[1]);
       return { tracks: await library.list() };
     });
+    // Estúdio Lite: a janela Program (só imagem) segue os quadros que a página principal manda.
+    const iconFile = app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(root, 'build', 'icon.ico');
+    program = new ProgramWindow({
+      preload: path.join(__dirname, 'program-preload.js'), page: programPage, icon: iconFile, settings: studio,
+      onChange: open => { if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('bassboost:program', { open }); }
+    });
+    handleData('bassboost:programDisplays', (...args) => {
+      if (args.length) throw new Error('Solicitação inválida.');
+      return program.displays();
+    });
+    handleData('bassboost:programOpen', singleArgument(display => { program.open(display); return { open: true }; }));
+    handleData('bassboost:programClose', (...args) => {
+      if (args.length) throw new Error('Solicitação inválida.');
+      program.close();
+      return { open: false };
+    });
+    handleData('bassboost:getStudio', (...args) => {
+      if (args.length) throw new Error('Solicitação inválida.');
+      return { standby: studio.name(), open: program.isOpen };
+    });
+    handleData('bassboost:chooseStandby', async (...args) => {
+      if (args.length) throw new Error('Solicitação inválida.');
+      const choice = await dialog.showOpenDialog(window, { title: 'Imagem de espera do Program', properties: ['openFile'], filters: [{ name: 'Imagens', extensions: STILL_EXTENSIONS }] });
+      if (!choice.canceled) { await studio.setStandby(choice.filePaths[0]); program.resend(); }
+      return { standby: studio.name() };
+    });
+    handleData('bassboost:clearStandby', async (...args) => {
+      if (args.length) throw new Error('Solicitação inválida.');
+      await studio.clearStandby();
+      program.resend();
+      return { standby: '' };
+    });
+    // One-way, many times a second: no reply. Only the main page may send; anything malformed is dropped.
+    ipcMain.on('bassboost:programFrame', (event, raw) => {
+      try {
+        authorize(event);
+        const frame = cleanFrame(raw);
+        if (frame) program.send(frame);
+      } catch { /* quadro recusado */ }
+    });
+    const fromProgram = event => program.isSender(event.sender) && event.senderFrame === event.sender.mainFrame && sameURL(event.senderFrame.url, programURL);
+    ipcMain.on('program:ready', event => { if (fromProgram(event)) program.markReady(event.sender); });
+    ipcMain.on('program:close', event => { if (fromProgram(event)) program.close(); });
     handle('bassboost:setProfile', singleArgument(value => controller.setProfile(value)));
     handleData('bassboost:setMiniMode', singleArgument(value => ({ mini: setMini(value) })));
     handle('bassboost:setBrowserGuard', singleArgument(value => controller.setBrowserGuard(value)));
@@ -214,6 +266,7 @@ else {
       }
     });
     window.setMenu(null);
+    window.on('closed', () => program?.close());
     tray = new Tray(app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(root, 'build', 'icon.ico'));
     tray.setToolTip('Laquila Eventos — clique para abrir');
     tray.setContextMenu(Menu.buildFromTemplate([

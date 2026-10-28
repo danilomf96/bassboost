@@ -8,6 +8,7 @@
   const { $, api, elements, notify } = L;
   const MINI_KEY = 'bassboost.mini';
   const apoTabs = ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch'];
+  const mixTabs = ['tabMixer', 'tabStudio'];
   const mainTabs = () => [...document.querySelectorAll('#mainTabs [role="tab"]')];
 
   // Chamado pelo render() do app.js a cada estado novo.
@@ -18,8 +19,8 @@
     elements.appShell.dataset.apoUi = showApo ? 'on' : 'off';
     for (const id of apoTabs) $(id).hidden = !showApo;
     // O Mixer não depende do APO: só o perfil Player, que é um player simples, não o mostra.
-    $('tabMixer').hidden = profile === 'player';
-    const hiddenTabs = [...(showApo ? [] : apoTabs), ...(profile === 'player' ? ['tabMixer'] : [])];
+    for (const id of mixTabs) $(id).hidden = profile === 'player';
+    const hiddenTabs = [...(showApo ? [] : apoTabs), ...(profile === 'player' ? mixTabs : [])];
     if (hiddenTabs.some(id => $(id).getAttribute('aria-selected') === 'true')) $('tabMain').click();
     const select = $('profileSelect');
     if (select.value !== profile && document.activeElement !== select) select.value = profile;

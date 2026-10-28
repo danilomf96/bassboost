@@ -508,9 +508,9 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .app-shell.is-mini .fade-button { border-right: 1px solid #44443d; border-radius: var(--radius-button); }
 
 /* Mixer: dois decks lado a lado, cada um com o EQ de três bandas em faixas horizontais, e o crossfader embaixo. */
-.app-shell[data-tab="tabMixer"] { grid-template-rows: 24px 30px minmax(180px, 1fr) 40px; }
-.app-shell[data-tab="tabMixer"] .response-panel { display: none; }
-@media (max-height: 490px) { .app-shell[data-tab="tabMixer"] { grid-template-rows: 22px 28px minmax(170px, 1fr) 34px; } }
+.app-shell:is([data-tab="tabMixer"], [data-tab="tabStudio"]) { grid-template-rows: 24px 30px minmax(180px, 1fr) 40px; }
+.app-shell:is([data-tab="tabMixer"], [data-tab="tabStudio"]) .response-panel { display: none; }
+@media (max-height: 490px) { .app-shell:is([data-tab="tabMixer"], [data-tab="tabStudio"]) { grid-template-rows: 22px 28px minmax(170px, 1fr) 34px; } }
 .mixer-panel { padding-top: 11px; }
 .mixer-panel .panel-topline { margin-bottom: 8px; }
 .mixer-decks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -553,3 +553,36 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .pfl-button[aria-pressed="true"] { border-color: #52714b; background: #1d2a1b; color: var(--color-success); }
 
 .track-ext.is-video { color: var(--color-amber); font-weight: 700; }
+
+/* Estúdio: dois monitores (os decks), o TAKE no meio, as cenas da janela Program e a tela de saída. */
+.studio-panel { padding-top: 11px; }
+.studio-panel .panel-topline { margin-bottom: 8px; }
+.studio-monitors { display: grid; grid-template-columns: minmax(0, 262px) auto minmax(0, 262px); justify-content: center; align-items: center; gap: 18px; }
+.monitor { display: grid; gap: 5px; min-width: 0; margin: 0; padding: 7px; border: 1px solid #34382f; border-radius: 9px; background: #141813; }
+.monitor.is-program { border-color: #b3523f; }
+.monitor-screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 5px; background: #000; }
+.monitor-screen video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.monitor.is-audio .monitor-screen::after, .monitor.is-empty .monitor-screen::after { position: absolute; inset: 0; display: grid; place-items: center; color: #7d8577; font: 11px var(--font-ui); content: "sem imagem"; }
+.monitor.is-audio .monitor-screen::after { content: "♪ áudio"; }
+.monitor figcaption { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 11px; }
+.monitor-tag { flex: none; padding: 1px 6px; border: 1px solid #52714b; border-radius: 4px; background: #1d2a1b; color: var(--color-success); font: 700 9px var(--font-ui); letter-spacing: .6px; }
+.monitor.is-program .monitor-tag { border-color: #b3523f; background: #4a2119; color: #ffb3a3; }
+.monitor-title { flex: 1; min-width: 0; overflow: hidden; color: #d4d8cb; text-overflow: ellipsis; white-space: nowrap; }
+.studio-take { display: grid; justify-items: center; gap: 8px; }
+.take-button { width: 74px; height: 74px; border: 2px solid #a26c31; border-radius: 50%; background: linear-gradient(#4a3722, #31271b); color: var(--color-amber-bright); font: 700 13px var(--font-ui); letter-spacing: 1px; }
+.take-button:hover:not(:disabled) { border-color: var(--color-amber); box-shadow: 0 0 12px #f5a34e33; }
+.take-button:disabled { opacity: .4; }
+.studio-take select { width: 92px; height: 26px; padding: 0 6px 0 8px; }
+.studio-scenes, .studio-output { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.studio-label { color: #aab29f; font-size: 10px; }
+.scene-button { padding: 5px 12px; border: 1px solid #4a4e42; border-radius: 5px; background: #1d211b; color: #99a18f; font: 700 10px var(--font-ui); letter-spacing: .5px; }
+.scene-button:hover:not(:disabled) { border-color: var(--color-amber); color: var(--color-amber-bright); }
+.scene-button[aria-pressed="true"] { border-color: #a26c31; background: #3a3023; color: #ffcc95; }
+.scene-button:disabled { opacity: .4; }
+.studio-output .output-field { grid-template-columns: auto minmax(150px, 1fr); align-items: center; gap: 8px; min-width: 260px; flex: 1; }
+.studio-delay { display: flex; align-items: center; gap: 7px; color: #aab29f; font-size: 10px; }
+.studio-delay input { width: 120px; margin: 0; }
+.studio-delay output { min-width: 44px; font: 10px var(--font-ui); font-variant-numeric: tabular-nums; }
+.studio-list { max-height: 118px; overflow-y: auto; }
+.studio-list li { align-items: center; gap: 10px; padding: 3px 4px; }
+.studio-list .track-name { font-size: 11px; color: #d4d8cb; }

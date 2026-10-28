@@ -20,6 +20,13 @@ contextBridge.exposeInMainWorld('bassboost', Object.freeze({
   removeMusic: id => invokeData('bassboost:removeMusic', id),
   setTrackLoop: (id, loop) => invokeData('bassboost:setTrackLoop', id, loop),
   setTrackAnalysis: (id, analysis) => invokeData('bassboost:setTrackAnalysis', id, analysis),
+  programDisplays: () => invokeData('bassboost:programDisplays'),
+  programOpen: display => invokeData('bassboost:programOpen', display),
+  programClose: () => invokeData('bassboost:programClose'),
+  programFrame: frame => ipcRenderer.send('bassboost:programFrame', frame),
+  getStudio: () => invokeData('bassboost:getStudio'),
+  chooseStandby: () => invokeData('bassboost:chooseStandby'),
+  clearStandby: () => invokeData('bassboost:clearStandby'),
   setProfile: value => invoke('bassboost:setProfile', value),
   setMiniMode: value => invokeData('bassboost:setMiniMode', value),
   setBrowserGuard: value => invoke('bassboost:setBrowserGuard', value),
@@ -34,6 +41,12 @@ contextBridge.exposeInMainWorld('bassboost', Object.freeze({
   setPitch432: value => invoke('bassboost:setPitch432', value),
   getStatus: options => invoke('bassboost:getStatus', options),
   concederPermissao: () => invoke('bassboost:concederPermissao'),
+  onProgram: callback => {
+    if (typeof callback !== 'function') throw new Error('Callback do Program inválido.');
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('bassboost:program', listener);
+    return () => ipcRenderer.removeListener('bassboost:program', listener);
+  },
   onStatus: callback => {
     if (typeof callback !== 'function') throw new Error('Callback de status inválido.');
     const listener = (_event, status) => callback(status);

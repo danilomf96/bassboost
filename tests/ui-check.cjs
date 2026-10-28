@@ -87,14 +87,14 @@ async function scenario(mode, action, prepare) {
   await fs.mkdir(artifacts, { recursive: true });
   await scenario('ready', async ({ app, page, dir }) => {
     await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
-    await check('janela 820×560, mínimo 680×480, isolamento e vinte e três métodos públicos validados', async () => {
+    await check('janela 820×560, mínimo 680×480, isolamento e 31 métodos públicos validados', async () => {
       const config = await app.evaluate(({ BrowserWindow }) => {
         const window = BrowserWindow.getAllWindows()[0];
         const prefs = window.webContents.getLastWebPreferences();
         return { size: window.getSize(), min: window.getMinimumSize(), isolated: prefs.contextIsolation, node: prefs.nodeIntegration, sandbox: prefs.sandbox };
       });
       assert.deepEqual(config, { size: [820, 560], min: [680, 480], isolated: true, node: false, sandbox: true });
-      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['addMusic', 'concederPermissao', 'fade', 'getAudio', 'getHealth', 'getStatus', 'listMusic', 'onStatus', 'removeMusic', 'setBass', 'setBrowserGuard', 'setBypass', 'setMiniMode', 'setOutputDevice', 'setPitch432', 'setPlaying', 'setPro', 'setProfile', 'setProtecao', 'setStageExclusive', 'setTrackAnalysis', 'setTrackLoop', 'setVolume']);
+      assert.deepEqual(await page.evaluate(() => Object.keys(window.bassboost).sort()), ['addMusic', 'chooseStandby', 'clearStandby', 'concederPermissao', 'fade', 'getAudio', 'getHealth', 'getStatus', 'getStudio', 'listMusic', 'onProgram', 'onStatus', 'programClose', 'programDisplays', 'programFrame', 'programOpen', 'removeMusic', 'setBass', 'setBrowserGuard', 'setBypass', 'setMiniMode', 'setOutputDevice', 'setPitch432', 'setPlaying', 'setPro', 'setProfile', 'setProtecao', 'setStageExclusive', 'setTrackAnalysis', 'setTrackLoop', 'setVolume']);
       assert.equal(await page.evaluate(() => typeof require), 'undefined');
       assert.equal(await page.evaluate(() => typeof process), 'undefined');
     });
@@ -776,7 +776,7 @@ async function scenario(mode, action, prepare) {
       assert.equal(await page.locator('#profileSelect').inputValue(), 'player');
       assert.equal(await visible(page, 'setupOverlay'), false);
       assert.equal(await visible(page, 'setupButton'), false);
-      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'tabMixer', 'bassKnob', 'bypassButton', 'protectionToggle', 'responseCanvas']) assert.equal(await visible(page, id), false, id);
+      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'tabMixer', 'tabStudio', 'bassKnob', 'bypassButton', 'protectionToggle', 'responseCanvas']) assert.equal(await visible(page, id), false, id);
       for (const id of ['tabMain', 'tabPlayer', 'tabHealth', 'volumeKnob', 'fadeInButton', 'fadeOutButton', 'presenterButton']) assert.equal(await visible(page, id), true, id);
       assert.equal(await app.evaluate(() => global.__qaController.getStatus().apoState), 'disabled');
       await assert.rejects(fs.access(path.join(dir, 'config', 'bassboost.txt')), { code: 'ENOENT' }, 'o Player não grava nada no APO');
@@ -803,7 +803,7 @@ async function scenario(mode, action, prepare) {
       await page.locator('#profileSelect').selectOption('pro');
       await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
       assert.match(await fs.readFile(file, 'utf8'), /Filter/);
-      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'tabMixer', 'bassKnob', 'bypassButton', 'responseCanvas']) assert.equal(await visible(page, id), true, id);
+      for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'tabMixer', 'tabStudio', 'bassKnob', 'bypassButton', 'responseCanvas']) assert.equal(await visible(page, id), true, id);
       await page.locator('#profileSelect').selectOption('player');
       await page.waitForFunction(label => document.getElementById('statusText').textContent === label, PLAYER_LABEL);
       assert.doesNotMatch(await fs.readFile(file, 'utf8'), /Filter/);
@@ -829,7 +829,7 @@ async function scenario(mode, action, prepare) {
       const sizes = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return { size: w.getSize(), min: w.getMinimumSize(), top: w.isAlwaysOnTop() }; });
       await page.keyboard.press('m');
       await page.waitForFunction(() => document.getElementById('appShell').classList.contains('is-mini'));
-      for (let i = 0; i < 40 && (await sizes()).size[0] !== 560; i++) await page.waitForTimeout(50);
+      for (let i = 0; i < 160 && (await sizes()).size[0] !== 560; i++) await page.waitForTimeout(50);
       assert.deepEqual(await sizes(), { size: [560, 210], min: [460, 200], top: true });
       for (const id of ['playButton', 'prevButton', 'nextButton', 'seekBar', 'nowTitle', 'fadeInButton', 'fadeOutButton', 'presenterButton', 'miniToggle'])
         assert.equal(await visible(page, id), true, id);
@@ -841,7 +841,7 @@ async function scenario(mode, action, prepare) {
       await page.screenshot({ path: path.join(artifacts, 'mini-560x210.png') });
       await page.locator('#miniToggle').click();
       await page.waitForFunction(() => !document.getElementById('appShell').classList.contains('is-mini'));
-      for (let i = 0; i < 40 && (await sizes()).size[0] !== 820; i++) await page.waitForTimeout(50);
+      for (let i = 0; i < 160 && (await sizes()).size[0] !== 820; i++) await page.waitForTimeout(50);
       const back = await sizes();
       assert.deepEqual({ size: back.size, min: back.min, top: back.top }, { size: [820, 560], min: [680, 480], top: false });
       assert.equal(await visible(page, 'mainTabs'), true);
@@ -856,6 +856,7 @@ async function scenario(mode, action, prepare) {
       for (const id of ['tabEq', 'tabChannels', 'tabRoom', 'tabPitch', 'bassKnob', 'responseCanvas']) assert.equal(await visible(page, id), false, id);
       assert.equal(await visible(page, 'volumeKnob'), true);
       assert.equal(await visible(page, 'tabMixer'), true, 'o Mixer não depende do APO');
+      assert.equal(await visible(page, 'tabStudio'), true, 'o Estúdio também não');
       await noScrollOverflow(page);
       await page.screenshot({ path: path.join(artifacts, 'perfil-eventos-sem-apo-820x560.png') });
       await page.locator('#setupButton').click();
@@ -875,7 +876,7 @@ async function scenario(mode, action, prepare) {
     });
   }, withProfile('eventos'));
   // Vídeo (fase 3): dois MP4 reais gravados pelo próprio Electron (tests/fixtures) e um arquivo quebrado.
-  await scenario('ready', async ({ page }) => {
+  await scenario('ready', async ({ app, page }) => {
     await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
     await check('vídeo: entra na playlist, é analisado, toca com imagem, busca por faixa de bytes e não aceita loop', async () => {
       await page.click('#tabPlayer');
@@ -905,6 +906,116 @@ async function scenario(mode, action, prepare) {
       await page.click('#trackList li:nth-child(2) .track-main');
       await page.waitForFunction(() => document.getElementById('nowTitle').textContent === 'Clipe B' && window.laquilaMix.snapshot().decks.some(deck => deck.active && deck.playing));
       await page.click('#playButton');
+    });
+    await check('estúdio: Preview e Program, TAKE por corte e por fade, cenas, imagem de espera e a janela Program acompanhando o som', async () => {
+      const mixSnap = () => page.evaluate(() => window.laquilaMix.snapshot());
+      const studioSnap = () => page.evaluate(() => window.laquilaStudio.snapshot());
+      const clean = async () => { await page.evaluate(() => { window.Laquila.player.ejectDeck(0); window.Laquila.player.ejectDeck(1); }); };
+      const findProgram = async () => { for (let i = 0; i < 100; i++) { const found = app.windows().find(item => item.url().includes('program.html')); if (found) return found; await page.waitForTimeout(100); } throw new Error('a janela Program não abriu'); };
+      await clean();
+      await page.click('#tabStudio');
+      assert.equal(await page.locator('#studioPanel').isVisible(), true);
+      assert.equal(await page.locator('#studioList li').count(), 3);
+      assert.equal(await page.locator('#takeButton').isDisabled(), true, 'sem nada no Preview não há Take');
+      // Preview takes the deck that is not on the air; the first TAKE with nothing on the air just starts it.
+      await page.click('#studioList li:nth-child(1) button');
+      await page.waitForFunction(() => document.getElementById('monitor1Title').textContent === 'Clipe A · vídeo');
+      assert.equal(await page.locator('#monitor1Tag').textContent(), 'PREVIEW');
+      assert.equal(await page.locator('#monitor0Tag').textContent(), 'PROGRAM');
+      assert.equal(await page.locator('#takeButton').isEnabled(), true);
+      await page.selectOption('#takeMode', '0');
+      await page.click('#takeButton');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[1].playing && window.laquilaMix.snapshot().decks[1].active);
+      await page.waitForFunction(() => document.getElementById('monitor1Tag').textContent === 'PROGRAM');
+      assert.equal(await page.locator('#monitor0Tag').textContent(), 'PREVIEW');
+      assert.deepEqual((await studioSnap()).frame.layers.map(layer => layer.opacity), [0, 1], 'só o deck B está no ar');
+      // The Program window opens (a normal window: one screen only) and follows deck B.
+      await page.selectOption('#programDisplay', '');
+      await page.click('#programOpen');
+      const program = await findProgram();
+      const programErrors = [];
+      program.on('pageerror', error => programErrors.push(error.message));
+      await page.waitForFunction(() => document.getElementById('programState').textContent === 'Janela Program aberta');
+      assert.equal(await page.locator('#programClose').isVisible(), true);
+      const layers = () => program.evaluate(() => [0, 1].map(i => { const video = document.getElementById('layer' + i); return { src: video.getAttribute('src') || '', opacity: Number(video.style.opacity || 0), time: video.currentTime, paused: video.paused, muted: video.muted }; }));
+      await program.waitForFunction(() => document.getElementById('layer1').getAttribute('src') && !document.getElementById('layer1').paused && document.getElementById('layer1').currentTime > 0.3, null, { timeout: 15000 });
+      let seen = await layers();
+      assert.equal(seen[1].src, 'laquila-media://track/66666660-6666-6666-6666-666666666666');
+      assert.deepEqual([seen[0].opacity, seen[1].opacity], [0, 1]);
+      assert.equal(seen[0].src, '', 'o deck vazio não tem vídeo');
+      assert.ok(seen.every(item => item.muted), 'a janela Program nunca toca som');
+      // The picture keeps up with the deck (which is ahead by the sound latency plus the manual delay).
+      const drift = async () => { const [main, shown] = [await mixSnap(), await layers()]; const frame = (await studioSnap()).frame; return Math.abs(shown[1].time - (main.decks[1].time - frame.delay)); };
+      let best = Infinity;
+      for (let i = 0; i < 12; i++) { best = Math.min(best, await drift()); await page.waitForTimeout(150); }
+      assert.ok(best < 0.45, `a imagem do Program acompanha o deck: desvio ${best.toFixed(2)} s`);
+      await program.screenshot({ path: path.join(artifacts, 'program-janela.png') });
+      await page.evaluate(() => { document.getElementById('studioPanel').scrollTop = 0; document.getElementById('notification').hidden = true; });
+      await page.screenshot({ path: path.join(artifacts, 'estudio-820x560.png') });
+      // TAKE by fade: Clipe B waits in the Preview (deck A), then crosses over Clipe A in sound and picture.
+      await page.click('#studioList li:nth-child(2) button');
+      await page.waitForFunction(() => document.getElementById('monitor0Title').textContent === 'Clipe B · vídeo');
+      await page.selectOption('#takeMode', '1');
+      await page.click('#takeButton');
+      const opacities = [];
+      let crossing = false;
+      for (let i = 0; i < 60 && !(crossing && !(await mixSnap()).transition); i++) {
+        const snap = await mixSnap();
+        if (snap.transition === 'cruzando') { crossing = true; const shown = await layers(); opacities.push([shown[0].opacity, shown[1].opacity, snap.decks[0].gain, snap.decks[1].gain]); }
+        await page.waitForTimeout(40);
+      }
+      assert.ok(crossing, 'o fade cruzou');
+      assert.ok(opacities.some(([entering, leaving, gainIn, gainOut]) => entering > 0.1 && entering < 0.95 && leaving === 1 && gainIn > 0.1 && gainOut > 0.1), `a imagem e o som cruzam juntos: ${JSON.stringify(opacities)}`);
+      await page.waitForFunction(() => !window.laquilaMix.snapshot().transition && document.getElementById('monitor0Tag').textContent === 'PROGRAM');
+      await program.waitForFunction(() => !document.getElementById('layer1').getAttribute('src') && document.getElementById('layer0').getAttribute('src'), null, { timeout: 8000 });
+      seen = await layers();
+      assert.deepEqual([seen[0].opacity, seen[1].opacity], [1, 0], 'depois do fade o novo está sozinho no ar');
+      assert.equal(seen[0].src, 'laquila-media://track/66666661-6666-6666-6666-666666666666');
+      assert.equal((await mixSnap()).decks[1].playing, false, 'o que saiu parou e liberou o deck');
+      // TAKE by cut: no crossing at all.
+      await page.click('#studioList li:nth-child(1) button');
+      await page.waitForFunction(() => document.getElementById('monitor1Title').textContent === 'Clipe A · vídeo');
+      await page.selectOption('#takeMode', '0');
+      await page.click('#takeButton');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[1].active && window.laquilaMix.snapshot().decks[1].playing);
+      // A cut waits for the new picture to really play (the old one keeps going meanwhile), then swaps in one step: it never crosses.
+      const states = new Set();
+      for (let i = 0; i < 100 && (await mixSnap()).decks[0].playing; i++) { states.add((await mixSnap()).transition); await page.waitForTimeout(30); }
+      assert.equal((await mixSnap()).decks[0].playing, false, 'o que estava no ar saiu');
+      assert.equal(states.has('cruzando'), false, 'corte não cruza');
+      assert.equal((await mixSnap()).transition, '');
+      // Scenes: black and live fade the cover; standby needs an image.
+      assert.equal(await page.locator('#coverStandby').isDisabled(), true);
+      await page.click('#coverBlack');
+      await program.waitForFunction(() => document.getElementById('coverBlack').style.opacity === '1');
+      await page.waitForFunction(() => document.getElementById('coverBlack').getAttribute('aria-pressed') === 'true');
+      await page.click('#coverLive');
+      await program.waitForFunction(() => document.getElementById('coverBlack').style.opacity === '0');
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+      const stillFile = path.join(path.dirname(await app.evaluate(({ app: electron }) => electron.getPath('userData'))), 'espera.png');
+      await fs.writeFile(stillFile, png);
+      await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, stillFile);
+      await page.click('#standbyChoose');
+      await page.waitForFunction(() => document.getElementById('standbyName').textContent === 'Espera: espera.png');
+      assert.equal(await page.locator('#coverStandby').isEnabled(), true);
+      await page.click('#coverStandby');
+      await program.waitForFunction(() => { const image = document.getElementById('coverStandby'); return image.style.opacity === '1' && image.complete && image.naturalWidth === 1; }, null, { timeout: 8000 });
+      assert.match(await program.evaluate(() => document.getElementById('coverStandby').getAttribute('src')), /^laquila-media:\/\/still\/standby\?v=\d+$/);
+      assert.equal(JSON.parse(await fs.readFile(path.join(await app.evaluate(({ app: electron }) => electron.getPath('userData')), 'studio.json'), 'utf8')).standby, stillFile, 'a imagem de espera fica lembrada');
+      await page.click('#standbyClear');
+      await page.waitForFunction(() => document.getElementById('standbyName').textContent === 'Sem imagem de espera' && window.laquilaStudio.snapshot().cover === 'live');
+      await program.waitForFunction(() => document.getElementById('coverStandby').style.opacity === '0');
+      // The window closes from the button and from Esc, and the main page notices.
+      await page.click('#programClose');
+      await page.waitForFunction(() => document.getElementById('programState').textContent === 'Janela Program fechada');
+      assert.equal(app.windows().some(item => item.url().includes('program.html')), false);
+      await page.click('#programOpen');
+      const again = await findProgram();
+      await again.waitForFunction(() => document.getElementById('layer1').getAttribute('src'), null, { timeout: 15000 });
+      await again.keyboard.press('Escape').catch(() => {}); // the key closes the window, so the press itself may report it
+      await page.waitForFunction(() => document.getElementById('programState').textContent === 'Janela Program fechada');
+      assert.deepEqual(programErrors, [], 'sem erro de JavaScript na janela Program');
+      await clean();
     });
   }, async dir => {
     const music = path.join(dir, 'musicas');

@@ -11,6 +11,7 @@
     <script src="../shared/bpm.js" defer></script>
     <script src="../shared/analysis.js" defer></script>
     <script src="../shared/mix-math.js" defer></script>
+    <script src="../shared/studio.js" defer></script>
     <script src="js/core.js" defer></script>
     <script src="js/loop-engine.js" defer></script>
     <script src="js/health.js" defer></script>
@@ -22,6 +23,7 @@
     <script src="js/outputs.js" defer></script>
     <script src="js/loop-editor.js" defer></script>
     <script src="js/mixer-panel.js" defer></script>
+    <script src="js/studio.js" defer></script>
     <script src="js/app.js" defer></script>
   </head>
   <body>
@@ -48,6 +50,7 @@
         <button id="tabMain" type="button" role="tab" aria-selected="true" aria-controls="controlsPanel">Painel</button>
         <button id="tabPlayer" type="button" role="tab" aria-selected="false" aria-controls="playerPanel" tabindex="-1">Player</button>
         <button id="tabMixer" type="button" role="tab" aria-selected="false" aria-controls="mixerPanel" tabindex="-1">Mixer</button>
+        <button id="tabStudio" type="button" role="tab" aria-selected="false" aria-controls="studioPanel" tabindex="-1">Estúdio</button>
         <button id="tabEq" type="button" role="tab" aria-selected="false" aria-controls="eqPanel" tabindex="-1">Equalização</button>
         <button id="tabChannels" type="button" role="tab" aria-selected="false" aria-controls="channelsPanel" tabindex="-1">Canais</button>
         <button id="tabRoom" type="button" role="tab" aria-selected="false" aria-controls="roomPanel" tabindex="-1">Ambientes</button>
@@ -134,6 +137,34 @@
           <div class="protection-control" title="Leva cada música ao mesmo volume (LUFS medido na análise), com no máximo 6 dB para cima ou para baixo. Vale quando a música entra no deck. Desligado, o som é o do arquivo."><button id="autoGainToggle" type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="autoGainLabel"><span class="switch-thumb"></span></button><label id="autoGainLabel" for="autoGainToggle">Ganho automático</label><select id="autoGainTarget" aria-label="Volume alvo do ganho automático"><option value="-16">−16 LUFS</option><option value="-14" selected>−14 LUFS</option><option value="-12">−12 LUFS</option><option value="-10">−10 LUFS</option></select></div>
         </div>
         <p id="mixerLoop" class="panel-note" hidden></p>
+      </section>
+
+      <section id="studioPanel" class="advanced-panel scroll-panel studio-panel" role="tabpanel" tabindex="0" aria-labelledby="tabStudio" hidden>
+        <div class="panel-topline"><h2>ESTÚDIO · PREVIEW E PROGRAM</h2><span id="programState" class="panel-caption">Janela Program fechada</span></div>
+        <div class="studio-monitors">
+          <figure id="monitor0" class="monitor"><div id="monitor0Screen" class="monitor-screen"></div><figcaption><span id="monitor0Tag" class="monitor-tag">PROGRAM</span><span id="monitor0Title" class="monitor-title">Vazio</span><output id="monitor0Time" class="time"></output></figcaption></figure>
+          <div class="studio-take">
+            <button id="takeButton" type="button" class="take-button" disabled>TAKE</button>
+            <select id="takeMode" aria-label="Transição do Take"><option value="0">Corte</option><option value="1">Fade 1 s</option><option value="2" selected>Fade 2 s</option><option value="3">Fade 3 s</option></select>
+          </div>
+          <figure id="monitor1" class="monitor"><div id="monitor1Screen" class="monitor-screen"></div><figcaption><span id="monitor1Tag" class="monitor-tag">PREVIEW</span><span id="monitor1Title" class="monitor-title">Vazio</span><output id="monitor1Time" class="time"></output></figcaption></figure>
+        </div>
+        <div class="studio-scenes" role="group" aria-label="Cena da janela Program">
+          <span class="studio-label">Cena</span>
+          <button id="coverLive" type="button" class="scene-button" aria-pressed="true" title="A imagem do que está no ar">AO VIVO</button>
+          <button id="coverBlack" type="button" class="scene-button" aria-pressed="false" title="Tela preta, com fade">PRETO</button>
+          <button id="coverStandby" type="button" class="scene-button" aria-pressed="false" title="Imagem de espera, com fade" disabled>ESPERA</button>
+          <span id="standbyName" class="panel-caption">Sem imagem de espera</span>
+          <button id="standbyChoose" type="button" class="compact-button">Escolher imagem…</button>
+          <button id="standbyClear" type="button" class="text-button" hidden>Remover</button>
+        </div>
+        <div class="studio-output">
+          <label class="output-field">Tela do Program <select id="programDisplay"><option value="">Janela (para ensaiar)</option></select></label>
+          <button id="programOpen" type="button" class="compact-button">Abrir Program</button>
+          <button id="programClose" type="button" class="compact-button" hidden>Fechar Program</button>
+          <label class="studio-delay" title="Atrasa a imagem em relação ao som, se a boca não bater com a voz. O programa já desconta o atraso da placa de som. Duplo clique volta a 0.">Atraso da imagem <input id="videoDelay" type="range" min="-200" max="500" step="10" value="0" /><output id="videoDelayValue" for="videoDelay">0 ms</output></label>
+        </div>
+        <ol id="studioList" class="track-list studio-list" aria-label="Playlist para carregar no Preview"></ol>
       </section>
 
       <section id="eqPanel" class="advanced-panel eq-panel" role="tabpanel" aria-labelledby="tabEq" hidden>
