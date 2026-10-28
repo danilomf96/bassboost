@@ -95,7 +95,38 @@ test('análise completa: silêncio inicial, BPM pela grade e tom; o resultado pa
 
 test('validação descarta análise malformada ou de outra versão', () => {
   const good = { v: analysis.VERSION, duration: 200, start: 0.4, end: 198.25, gaps: [[50, 55], 'x', [9, 3]], lufs: -12.34, bpm: 120.004, bpmConfidence: 0.71, grid: 0.25, key: { code: '8A', confidence: 0.9 }, keyStart: { code: '13A', confidence: 1 }, keyEnd: null };
-  assert.deepEqual(analysis.cleanAnalysis(good), { v: analysis.VERSION, duration: 200, start: 0.4, end: 198.25, gaps: [[50, 55]], lufs: -12.3, bpm: 120, bpmConfidence: 0.71, grid: 0.25, key: { code: '8A', confidence: 0.9 }, keyStart: null, keyEnd: null });
+  assert.deepEqual(analysis.cleanAnalysis(good), { v: analysis.VERSION, duration: 200, start: 0.4, end: 198.25, gaps: [[50, 55]], lufs: -12.3, bpm: 120, bpmConfidence: 0.71, grid: 0.25, wave: null, key: { code: '8A', confidence: 0.9 }, keyStart: null, keyEnd: null });
   for (const bad of [null, [], { ...good, v: 0 }, { ...good, end: 300 }, { ...good, start: 199, end: 198 }, { ...good, duration: 'x' }]) assert.equal(analysis.cleanAnalysis(bad), null);
   assert.equal(analysis.cleanAnalysis({ ...good, bpm: 999 }).grid, null, 'sem BPM, sem grade');
+});
+
+test('forma de onda: 400 pontos, do começo ao fim, normalizada pelo pico e com a raiz que realça o baixo', () => {
+  const rate = 8000, seconds = 10, loud = new Float32Array(rate * seconds), quiet = new Float32Array(rate * seconds);
+  for (let i = 0; i < loud.length; i++) { const t = i / rate; const level = t < 5 ? 0.8 : 0.2; loud[i] = Math.sin(2 * Math.PI * 220 * t) * level; quiet[i] = loud[i] * 0.25; }
+  const text = analysis.waveform([loud]);
+  assert.equal(text.length, analysis.WAVE_POINTS);
+  const values = analysis.decodeWave(text);
+  assert.equal(values.length, 400);
+  assert.ok(values.every(value => value >= 0 && value <= 1));
+  assert.equal(Math.max(...values), 1, 'o ponto mais alto vale 1');
+  const first = values.slice(0, 190).reduce((sum, value) => sum + value, 0) / 190, second = values.slice(210).reduce((sum, value) => sum + value, 0) / 190;
+  assert.ok(Math.abs(first - 1) < 0.03, `a primeira metade, a 0,8, fica no topo: ${first}`);
+  assert.ok(Math.abs(second - Math.sqrt(0.25)) < 0.03, `a segunda, a 0,2, vale a raiz de 0,25: ${second}`);
+  assert.equal(analysis.waveform([quiet]), text, 'o volume do arquivo não muda o desenho: é normalizado pelo pico');
+});
+
+test('forma de onda de silêncio e de trecho curto não quebra', () => {
+  assert.equal(analysis.waveform([new Float32Array(48000)]), 'A'.repeat(400));
+  const short = analysis.waveform([Float32Array.from({ length: 50 }, (_, i) => Math.sin(i))]);
+  assert.equal(short.length, 400);
+  assert.equal(analysis.decodeWave('curto'), null);
+  assert.equal(analysis.decodeWave(null), null);
+});
+
+test('forma de onda inválida na análise é descartada sem derrubar o resto', () => {
+  const base = { v: analysis.VERSION, duration: 200, start: 0.4, end: 198, gaps: [], lufs: -12, bpm: null, bpmConfidence: 0, grid: null, key: null, keyStart: null, keyEnd: null };
+  const good = analysis.waveform([Float32Array.from({ length: 4000 }, (_, i) => Math.sin(i / 7))]);
+  assert.equal(analysis.cleanAnalysis({ ...base, wave: good }).wave, good);
+  for (const wave of ['', 'curto', good.slice(1), good + 'A', '!'.repeat(400), 42, null]) assert.equal(analysis.cleanAnalysis({ ...base, wave }).wave, null);
+  assert.equal(analysis.cleanAnalysis({ ...base, wave: 'x' }).lufs, -12);
 });

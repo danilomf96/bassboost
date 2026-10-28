@@ -1026,6 +1026,105 @@ async function scenario(mode, action, prepare) {
     await fs.mkdir(path.join(dir, 'userData'), { recursive: true });
     await fs.writeFile(path.join(dir, 'userData', 'playlist.json'), JSON.stringify({ version: 1, tracks: ['Clipe A', 'Clipe B', 'Quebrado'].map((name, i) => ({ id: `6666666${i}-6666-6666-6666-666666666666`, path: path.join(music, name + '.mp4') })) }));
   });
+  // Fase 4: forma de onda e sincronia por batida, com duas faixas de bumbo a 120 e 126 BPM e uma faixa sem batida.
+  await scenario('ready', async ({ page }) => {
+    await page.waitForFunction(() => document.getElementById('statusText').textContent === 'Ativo no sistema');
+    await check('sincronia: a análise mede BPM e forma de onda, o tempo muda sem mudar o tom, e o SYNC iguala o andamento e alinha as batidas', async () => {
+      const mixSnap = () => page.evaluate(() => window.laquilaMix.snapshot());
+      for (let i = 0; i < 300 && !(await page.evaluate(() => window.bassboost.listMusic())).tracks.every(track => track.analysis); i++) await page.waitForTimeout(100);
+      const tracks = (await page.evaluate(() => window.bassboost.listMusic())).tracks;
+      assert.ok(Math.abs(tracks[0].analysis.bpm - 120) < 0.3 && Math.abs(tracks[1].analysis.bpm - 126) < 0.3, JSON.stringify(tracks.map(track => track.analysis.bpm)));
+      assert.ok(tracks[0].analysis.bpmConfidence >= 0.25 && tracks[1].analysis.bpmConfidence >= 0.25);
+      assert.equal(tracks[2].analysis.bpm, null, 'a faixa só de tom não tem batida');
+      assert.equal(require('../src/shared/sync').usable(tracks[2].analysis), false);
+      assert.equal(require('../src/shared/sync').usable(tracks[0].analysis) && require('../src/shared/sync').usable(tracks[1].analysis), true);
+      for (const track of tracks) assert.match(track.analysis.wave, /^[A-Za-z0-9+/]{400}$/, 'forma de onda de 400 pontos');
+      const load = async (index, deck) => { await page.click('#tabPlayer'); await page.click(`#trackList li:nth-child(${index}) .deck-button[data-load-deck="${deck}"]`); await page.click('#tabMixer'); };
+      const eject = async deck => { await page.click(`#deck${deck}Eject`); await page.waitForFunction(id => document.getElementById(id).textContent.startsWith('Vazio'), `deck${deck}Title`); };
+      // Without a measured beat in both decks the button stays off and says why.
+      await load(1, 0); await load(3, 1);
+      await page.waitForFunction(() => document.getElementById('deck1Title').textContent === 'Só tom');
+      await page.waitForFunction(() => document.getElementById('deck1Sync').disabled && /análise/.test(document.getElementById('deck1Sync').title));
+      await eject(1);
+      await load(2, 1);
+      await page.waitForFunction(() => document.getElementById('deck1Title').textContent === 'Batida 126' && !document.getElementById('deck1Sync').disabled);
+      // The waveform is drawn from the analysis and is the position bar.
+      const painted = id => page.evaluate(id => { const canvas = document.getElementById(id); const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let count = 0; for (let i = 3; i < data.length; i += 4) if (data[i]) count++; return count; }, id);
+      assert.ok(await painted('deck0Wave') > 300 && await painted('deck1Wave') > 300, 'a forma de onda foi desenhada');
+      const seekTarget = await page.evaluate(() => window.Laquila.player.decks[0].duration);
+      const box = await page.locator('#deck0Wave').boundingBox();
+      await page.locator('#deck0Wave').click({ position: { x: box.width / 2, y: 12 } });
+      await page.waitForFunction(duration => Math.abs(window.Laquila.player.decks[0].currentTime - duration / 2) < 1.5, seekTarget);
+      await page.locator('#deck0Wave').focus(); await page.keyboard.press('Home');
+      await page.waitForFunction(() => window.Laquila.player.decks[0].currentTime < 0.5);
+      // Tempo: -8% to +8%, pitch locked, and it goes back to normal with a new track.
+      await page.locator('#deck1Tempo').evaluate(input => { input.value = '30'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[1].rate === 1.03);
+      assert.equal(await page.evaluate(() => window.Laquila.player.decks[1].preservesPitch), true, 'o tom fica travado');
+      assert.equal(await page.locator('#deck1TempoValue').textContent(), '+3,0%');
+      await page.waitForFunction(() => document.querySelector('#deck1Meta .track-bpm').textContent === '129,8 BPM');
+      await page.locator('#deck1Tempo').evaluate(input => { input.value = '999'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      assert.equal((await mixSnap()).decks[1].rate, 1.08, 'o alcance é de 8%');
+      await page.locator('#deck1Tempo').dblclick();
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks[1].rate === 1);
+      // SYNC with both playing: B takes A's tempo (126 to 120 is -4,8%) and the beats land together.
+      await page.click('#deck0Play');
+      await page.click('#deck1Play');
+      await page.waitForFunction(() => window.laquilaMix.snapshot().decks.slice(0, 2).every(deck => deck.playing && deck.time > 0.3));
+      await page.screenshot({ path: path.join(artifacts, 'mixer-sincronia-820x560.png') });
+      await page.click('#deck1Sync');
+      await page.waitForFunction(() => document.getElementById('notification').textContent.includes('Batidas alinhadas'), null, { timeout: 15000 });
+      assert.match(await page.locator('#notification').textContent(), /Deck B no andamento do deck A: 120 BPM\./);
+      const rate = (await mixSnap()).decks[1].rate;
+      assert.ok(Math.abs(rate - 120 / 126) < 0.001, `B foi para ${rate}, esperava ${120 / 126}`);
+      const gap = await page.evaluate(() => {
+        const { decks, deckTrack } = window.Laquila.player, sync = window.BassBoostSync;
+        const next = i => { const a = deckTrack(i).analysis; return (1 - sync.beatPhase(decks[i].currentTime, a.bpm, a.grid)) * 60 / (a.bpm * decks[i].playbackRate); };
+        const [a, b] = [next(0), next(1)], period = 60 / (deckTrack(1).analysis.bpm * decks[1].playbackRate);
+        const difference = Math.abs(a - b);
+        return Math.min(difference, period - difference);
+      });
+      assert.ok(gap < 0.06, `as batidas dos dois decks caem juntas: diferença de ${(gap * 1000).toFixed(0)} ms`);
+      // A new track starts at normal speed, and so does an ejected deck.
+      await eject(1);
+      assert.equal((await mixSnap()).decks[1].rate, 1);
+      await load(2, 1);
+      await page.waitForFunction(() => document.getElementById('deck1Title').textContent === 'Batida 126');
+      assert.equal((await mixSnap()).decks[1].rate, 1);
+      await page.click('#deck0Eject');
+    });
+  }, async dir => {
+    const music = path.join(dir, 'musicas');
+    await fs.mkdir(music, { recursive: true });
+    const pcm = (data, rate) => {
+      const bytes = Buffer.alloc(data.length * 2);
+      for (let i = 0; i < data.length; i++) bytes.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(data[i] * 32767))), i * 2);
+      const header = Buffer.alloc(44);
+      header.write('RIFF', 0); header.writeUInt32LE(36 + bytes.length, 4); header.write('WAVEfmt ', 8); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+      header.writeUInt32LE(rate, 24); header.writeUInt32LE(rate * 2, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34); header.write('data', 36); header.writeUInt32LE(bytes.length, 40);
+      return Buffer.concat([header, bytes]);
+    };
+    // Kick on every beat and hi-hat on the off-beats, as in the BPM unit tests.
+    const beats = (tempo, seconds, offset) => {
+      const rate = 22050, data = new Float32Array(Math.round(rate * seconds));
+      let random = 7;
+      const noise = () => { random = (random * 1103515245 + 12345) % 2147483648; return random / 2147483648 - 0.5; };
+      for (let i = 0; i < data.length; i++) data[i] = noise() * 0.02;
+      const beat = 60 / tempo;
+      for (let time = offset; time < seconds; time += beat) {
+        const start = Math.round(time * rate);
+        for (let i = 0; i < rate * 0.12 && start + i < data.length; i++) data[start + i] += Math.sin(2 * Math.PI * 55 * i / rate) * Math.exp(-i / (rate * 0.04)) * 0.8;
+        const hat = Math.round((time + beat / 2) * rate);
+        for (let i = 0; i < rate * 0.02 && hat + i < data.length; i++) data[hat + i] += noise() * Math.exp(-i / (rate * 0.004)) * 0.3;
+      }
+      return pcm(data, rate);
+    };
+    const tone = new Float32Array(22050 * 40).map((_, i) => Math.sin(2 * Math.PI * 440 * i / 22050) * 0.3);
+    const files = [['Batida 120.wav', beats(120, 40, 0.137)], ['Batida 126.wav', beats(126, 40, 0.31)], ['Só tom.wav', pcm(tone, 22050)]];
+    for (const [name, data] of files) await fs.writeFile(path.join(music, name), data);
+    await fs.mkdir(path.join(dir, 'userData'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'userData', 'playlist.json'), JSON.stringify({ version: 1, tracks: files.map(([name], i) => ({ id: `7777777${i}-7777-7777-7777-777777777777`, path: path.join(music, name) })) }));
+  });
   await fs.writeFile(path.join(artifacts, 'ui-results.json'), JSON.stringify({ date: '2026-10-21', platform: process.platform, electron: require('electron/package.json').version, checks }, null, 2));
   console.log(`${checks.length} verificações de interface aprovadas. Evidências: qa-artifacts/`);
 })().catch(async error => {

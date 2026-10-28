@@ -47,6 +47,20 @@ O player mostra o deck que entrou por último e passa para o outro quando ele pa
 
 **PFL:** o botão PFL de cada deck manda o deck só para a saída do **Fone** (a escolhida na aba Player), tirado depois do EQ e antes do crossfader e do fader: dá para ouvir o deck seguinte no fone com o crossfader ainda no outro lado. Sem saída de fone escolhida o botão recusa; se a saída do fone sumir ou voltar ao padrão do Windows, o PFL desliga sozinho, para não tocar no palco. A pré-escuta passa por um segundo caminho de áudio e soma de 50 a 100 ms de atraso: serve para ouvir, não para casar batida em tempo real.
 
+## Vídeo e Estúdio (Preview, Program e Take)
+
+A playlist aceita vídeo (**MP4, M4V, WebM e MOV**) além de música. O áudio do vídeo passa pelo mesmo Mixer (EQ, crossfader, ganho automático, PFL e fades). O programa toca **H.264 (MP4) e WebM**; vídeo em **H.265/HEVC**, que muitos celulares gravam, não toca e o aviso diz isso: converta antes. Arquivos acima de 200 MB (áudio) ou 80 MB (vídeo) tocam, mas não são analisados (sem BPM, tom nem ganho automático), porque a análise decodifica o arquivo inteiro na memória. O loop vale só para música.
+
+A aba **Estúdio** (perfis Eventos e Pro) mostra os dois decks como dois monitores: **PROGRAM** (o que está no ar, com a borda vermelha) e **PREVIEW** (o que espera pronto). Carregue o que vem a seguir no Preview pelo botão **Preview** da lista da própria aba (carregar não muda o que está no ar) e dê o **TAKE**: por **Corte** ou por **Fade** de 1 a 3 s, com o som e a imagem trocando juntos. O que estava no ar sai e o deck vira o novo Preview. Vídeo começa no primeiro quadro.
+
+A **janela Program** é a saída de vídeo para o projetor: só imagem, sem som (o som sai pelo Mixer, na saída do palco). **Abrir Program** usa a tela escolhida em "Tela do Program" (tela cheia) ou uma janela comum, para ensaiar com uma tela só; o **Esc** fecha. As **cenas** mudam a cobertura com fade: **AO VIVO** (a imagem do que está no ar), **PRETO** e **ESPERA** (uma imagem PNG, JPG ou WebP que você escolhe; fica lembrada). A imagem espera pelo atraso da placa de som e o **Atraso da imagem** (−200 a +500 ms, duplo clique zera) ajusta o que sobrar: se a boca não bate com a voz, mexa nele.
+
+## Forma de onda e sincronia
+
+Cada deck mostra a **forma de onda** da música (medida na análise, que roda sozinha em segundo plano; músicas analisadas antes desta versão são refeitas), com as batidas medidas e o ponto atual. Ela é a barra de posição: clique ou arraste para saltar, ou use as setas (5 s), **Home** e **End**.
+
+O **Tempo** de cada deck vai de −8% a +8% **sem mudar o tom**; duplo clique volta a 0 e uma música nova sempre começa em 0. O BPM mostrado no deck já vale o tempo escolhido. O botão **SYNC** de um deck iguala o andamento ao do outro (aceita músicas medidas em tempo dobrado ou pela metade) e, com os dois tocando, desloca a música para as batidas caírem juntas; com um deck parado ele só iguala o andamento e avisa. SYNC só liga quando a análise mediu o BPM e a batida dos dois decks com confiança, e o botão diz por que não liga. Uma música sem ritmo (tom puro, ruído) não ganha BPM nenhum: a medição devolve "sem BPM" em vez de um número inventado.
+
 ## Knobs e atalhos
 
 - **Arraste em círculo:** o ponteiro acompanha o ângulo relativo ao ponto segurado. Clicar não salta o valor. O arrasto vertical deixou de ser o padrão; à direita do centro, subir reduz o valor; à esquerda, subir aumenta.
@@ -194,7 +208,9 @@ src/main/                            processo principal (Electron, Node)
     vst-validator.js                     inspeção PE e detecção de plugin
 src/shared/                          lógica pura, usada pelo Node e pela interface (UMD)
   pro-state.js, audio-math.js          validação, EQ e matemática dos knobs
-  bpm.js, analysis.js                  BPM e loop, análise das músicas
+  bpm.js, analysis.js                  BPM e loop, análise das músicas (BPM, tom, LUFS, forma de onda)
+  sync.js                              andamento e fase da batida entre dois decks
+  studio.js                            quadros da janela Program e plano de sincronia da imagem
   mix-math.js                          EQ por deck (3 bandas, kill) e curva do crossfader
 src/renderer/                        interface em pt-BR
   index.html, styles.css
@@ -208,7 +224,9 @@ src/renderer/                        interface em pt-BR
   js/spectrum.js                       espectro do deck ativo
   js/outputs.js                        saídas do palco e do fone, pré-escuta
   js/loop-editor.js                    editor do loop da música atual
-  js/mixer-panel.js                    aba Mixer: dois decks, EQ por deck e crossfader
+  js/mixer-panel.js                    aba Mixer: dois decks, forma de onda, tempo, SYNC, EQ e crossfader
+  js/studio.js                         aba Estúdio: Preview, Program, Take e cenas
+  js/program.js, program.html          janela Program (só imagem)
   js/app.js                            knobs, EQ, canais, ambientes e preparação do APO
 build/icon.ico                       sete imagens PNG, 16 a 256 px
 scripts/                             gerar-icone, build, install-electron e criar-atalho.ps1

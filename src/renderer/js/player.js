@@ -7,6 +7,7 @@
   const { $, notify, setAlert } = L;
   const LoopEngine = window.LaquilaLoopEngine;
   const math = window.BassBoostMix;
+  const beatSync = window.BassBoostSync;
   const P = L.player = {};
   const mixer = new window.LaquilaMixer();
   const loopEngine = new LoopEngine(mixer.context);
@@ -222,6 +223,49 @@
     } else P.renderPlayer();
     P.renderMixer?.();
   }
+  // Andamento e sincronia dos decks (fase 4). O andamento é a velocidade de reprodução (de -8% a +8%), com o tom travado: a música fica mais
+  // rápida ou mais lenta sem mudar de nota. A sincronia usa o BPM e o início da batida que a análise mediu.
+  const tempoPercent = i => Math.round((decks[i].playbackRate - 1) * 1000) / 10;
+  function setTempo(i, percent) {
+    const limit = beatSync.MAX_TEMPO_PCT;
+    decks[i].preservesPitch = true;
+    decks[i].playbackRate = 1 + Math.max(-limit, Math.min(limit, Number.isFinite(percent) ? percent : 0)) / 100;
+    P.renderMixer?.(); P.frameNow?.();
+  }
+  // Se o deck i pode ser sincronizado com o outro, e se não, por quê (o botão mostra o motivo).
+  function syncStatus(i) {
+    const follower = deckTrack(i), master = deckTrack(1 - i);
+    if (!follower || !master) return { ok: false, reason: 'Carregue uma música nos dois decks.' };
+    if (!beatSync.usable(follower.analysis) || !beatSync.usable(master.analysis)) return { ok: false, reason: 'A análise ainda não mediu o BPM e a batida dos dois decks com confiança.' };
+    if (!beatSync.matchRate(follower.analysis.bpm, master.analysis.bpm * decks[1 - i].playbackRate)) return { ok: false, reason: `Os andamentos diferem em mais de ${beatSync.MAX_TEMPO_PCT}%.` };
+    return { ok: true, reason: `Iguala o andamento ao do deck ${'AB'[1 - i]} e alinha as batidas (com os dois tocando).` };
+  }
+  // SYNC: o deck i acerta o andamento pelo do outro e, se os dois estão tocando, desloca a música para as batidas caírem juntas. Saltar na
+  // música leva um tempo até a imagem e o som voltarem; esse atraso é medido no primeiro salto e descontado nos seguintes.
+  async function syncDeck(i) {
+    const status = syncStatus(i);
+    if (!status.ok) { notify(status.reason); return false; }
+    const follower = decks[i], master = decks[1 - i];
+    const fa = deckTrack(i).analysis, ma = deckTrack(1 - i).analysis;
+    setTempo(i, (beatSync.matchRate(fa.bpm, ma.bpm * master.playbackRate).rate - 1) * 100);
+    const bpmText = value => value.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    let message = `Deck ${'AB'[i]} no andamento do deck ${'AB'[1 - i]}: ${bpmText(fa.bpm * follower.playbackRate)} BPM.`;
+    if (follower.paused || master.paused) message += ' Com os dois tocando, use SYNC de novo para alinhar as batidas.';
+    else {
+      let lag = 0.05;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const shift = beatSync.phaseShift({ time: master.currentTime, bpm: ma.bpm, grid: ma.grid, rate: master.playbackRate }, { time: follower.currentTime, bpm: fa.bpm, grid: fa.grid, rate: follower.playbackRate });
+        if (Math.abs(shift) < 0.015) break;
+        const started = performance.now();
+        follower.currentTime = Math.max(0, follower.currentTime + shift + lag * follower.playbackRate);
+        await new Promise(resolve => { const done = () => { follower.removeEventListener('seeked', done); resolve(); }; follower.addEventListener('seeked', done); setTimeout(done, 700); });
+        lag = Math.min(0.4, (performance.now() - started) / 1000);
+      }
+      message += ' Batidas alinhadas.';
+    }
+    notify(message, 'info');
+    return true;
+  }
   // Estúdio: o que espera pronto no Preview (o deck que não está no ar) vai ao ar. seconds 0 é o corte; maior que 0 é o fade, que cruza o
   // som e a imagem juntos. O que estava no ar sai (o deck fica vazio e vira o novo Preview).
   async function takePreview(seconds, previewIndex) {
@@ -322,8 +366,8 @@
       crossfader: mixer.crossfader,
       autoGain: { ...autoGain },
       transition: mix.transition ? (mix.transition.ramping ? 'cruzando' : 'carregando') : '',
-      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), trim: mixer.strips.get(engine).trimDb, pfl: mixer.strips.get(engine).pflOn, crossfade: Number(mixer.strips.get(engine).crossfade.gain.value.toFixed(3)), eq: mixer.strips.get(engine).bands, time: Number((engine.currentTime || 0).toFixed(2)) }))
+      decks: engines().map((engine, i) => ({ deck: ['A', 'B', 'loop'][i], active: engine === player.media, playing: !engine.paused, gain: Number((mix.gains.get(engine) ?? 1).toFixed(3)), rate: Number((engine.playbackRate || 1).toFixed(4)), fader: Number(mixer.faders.get(engine).gain.value.toFixed(3)), trim: mixer.strips.get(engine).trimDb, pfl: mixer.strips.get(engine).pflOn, crossfade: Number(mixer.strips.get(engine).crossfade.gain.value.toFixed(3)), eq: mixer.strips.get(engine).bands, time: Number((engine.currentTime || 0).toFixed(2)) }))
     })
   });
-  Object.assign(P, { takePreview, togglePfl, autoGain, setAutoGain, applyTrims, mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex, deckTrack, loadToDeck, playDeck, ejectDeck, dropOrphanDecks });
+  Object.assign(P, { setTempo, tempoPercent, syncStatus, syncDeck, takePreview, togglePfl, autoGain, setAutoGain, applyTrims, mixer, loopEngine, decks, player, mix, cue, trackURL, clock, currentTrack, playable, engines, onMedia, settle, stopElement, stopEngine, playIndex, deckTrack, loadToDeck, playDeck, ejectDeck, dropOrphanDecks });
 })();

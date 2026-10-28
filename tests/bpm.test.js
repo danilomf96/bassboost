@@ -52,3 +52,28 @@ test('tap tempo: média dos toques e recomeço após pausa', () => {
   state = bpm.tapTempo(state.taps, 5000);
   assert.deepEqual([state.taps, state.bpm], [[5000], null]);
 });
+
+// Sem ritmo não há BPM: um tom puro só tem o "ataque" do começo do arquivo e o ruído não tem período. Antes o detector devolvia um BPM
+// inventado com confiança alta para os dois, e a sincronia dos decks acreditava.
+test('tom puro não tem batida: devolve nulo em vez de inventar um BPM', () => {
+  const rate = 22050;
+  for (const seconds of [8, 40]) assert.equal(bpm.detect([Float32Array.from({ length: rate * seconds }, (_, i) => Math.sin(2 * Math.PI * 440 * i / rate) * 0.3)], rate), null);
+});
+
+test('ruído sem período fica abaixo da confiança mínima da sincronia, e trecho curto de ruído nem é medido', () => {
+  const rate = 22050;
+  const white = (seconds, seed) => { let random = seed; return Float32Array.from({ length: rate * seconds }, () => { random = (random * 1103515245 + 12345) % 2147483648; return (random / 2147483648 - 0.5) * 0.2; }); };
+  for (const seed of [5, 99, 1234]) {
+    const result = bpm.detect([white(40, seed)], rate);
+    assert.ok(result === null || result.confidence < 0.25, `ruído (semente ${seed}) virou BPM ${result?.bpm} com confiança ${result?.confidence}`);
+  }
+  assert.equal(bpm.detect([white(12, 5)], rate), null);
+});
+
+test('batida fraca (bumbo a 15%) continua sendo medida com confiança plena, e o silêncio continua nulo', () => {
+  const rate = 22050, [data] = track(128, 40, { seed: 5 });
+  const quiet = data.map(sample => sample * 0.2);
+  const result = bpm.detect([quiet], rate);
+  assert.ok(result && Math.abs(result.bpm - 128) < 0.05 && result.confidence > 0.9, JSON.stringify(result));
+  assert.equal(bpm.detect([new Float32Array(rate * 40)], rate), null);
+});

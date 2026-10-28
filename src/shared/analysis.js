@@ -6,7 +6,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   // Bumped when an algorithm changes: tracks analysed by an older version are analysed again.
-  const VERSION = 1;
+  // 2: guarda também a forma de onda (400 pontos). Uma análise da versão 1 é descartada e refeita em segundo plano.
+  const VERSION = 2;
+  const WAVE_POINTS = 400;
+  const WAVE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; // 64 níveis, um caractere por ponto
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
   const round = (value, digits) => Number(value.toFixed(digits));
@@ -227,6 +230,26 @@
     return count >= 8 ? keyOf(sum) : null; // at least ~1.5 s of music
   }
 
+  // Forma de onda para a tela: o pico de cada trecho da música, de 0 a 63, na raiz quadrada (que mostra melhor as partes baixas), guardado
+  // como texto de 400 caracteres, que cabe com folga no limite do IPC. Cada ponto cobre o mesmo pedaço da música, do começo ao fim.
+  function waveform(channels) {
+    const length = channels[0].length;
+    const peaks = new Float32Array(WAVE_POINTS);
+    let max = 0;
+    for (let point = 0; point < WAVE_POINTS; point++) {
+      const from = Math.floor(length * point / WAVE_POINTS), to = Math.max(from + 1, Math.floor(length * (point + 1) / WAVE_POINTS));
+      let peak = 0;
+      for (const channel of channels) for (let i = from; i < to && i < length; i++) { const value = Math.abs(channel[i]); if (value > peak) peak = value; }
+      peaks[point] = peak;
+      if (peak > max) max = peak;
+    }
+    let text = '';
+    for (const peak of peaks) text += WAVE_ALPHABET[max > 0 ? Math.round(63 * Math.sqrt(peak / max)) : 0];
+    return text;
+  }
+  // O contrário, para desenhar: uma lista de 400 números de 0 a 1.
+  const decodeWave = text => typeof text === 'string' && text.length === WAVE_POINTS ? Array.from(text, char => Math.max(0, WAVE_ALPHABET.indexOf(char)) / 63) : null;
+
   // Everything the mixing needs, once per track. idle() lets the page breathe between the heavy steps.
   async function analyze(channels, sampleRate, { detectBpm = null, idle = async () => {} } = {}) {
     const duration = channels[0].length / sampleRate;
@@ -237,9 +260,10 @@
     const lufs = next.value;
     const beat = detectBpm ? detectBpm(channels, sampleRate) : null; await idle();
     const chroma = await chromagram(channels, sampleRate, idle);
+    const wave = waveform(channels); await idle();
     const { start, end } = bounds;
     return cleanAnalysis({
-      v: VERSION, duration, ...bounds, lufs, bpm: beat?.bpm ?? null, bpmConfidence: beat?.confidence ?? 0, grid: beat?.offset ?? null,
+      v: VERSION, duration, ...bounds, lufs, bpm: beat?.bpm ?? null, bpmConfidence: beat?.confidence ?? 0, grid: beat?.offset ?? null, wave,
       key: keyBetween(chroma, start, end), keyStart: keyBetween(chroma, start, Math.min(end, start + 30)), keyEnd: keyBetween(chroma, Math.max(start, end - 30), end)
     });
   }
@@ -258,8 +282,9 @@
     const lufs = typeof raw.lufs === 'number' && Number.isFinite(raw.lufs) && raw.lufs >= -70 && raw.lufs <= 10 ? round(raw.lufs, 1) : null;
     const bpm = typeof raw.bpm === 'number' && Number.isFinite(raw.bpm) && raw.bpm >= 40 && raw.bpm <= 250 ? round(raw.bpm, 2) : null;
     return { v: VERSION, duration, start, end, gaps, lufs, bpm, bpmConfidence: bpm === null ? 0 : unit(raw.bpmConfidence), grid: bpm === null ? null : time(raw.grid),
+      wave: typeof raw.wave === 'string' && raw.wave.length === WAVE_POINTS && [...raw.wave].every(char => WAVE_ALPHABET.includes(char)) ? raw.wave : null,
       key: key(raw.key), keyStart: key(raw.keyStart), keyEnd: key(raw.keyEnd) };
   }
 
-  return Object.freeze({ VERSION, CAMELOT_CODES, analyze, soundBounds, loudness, chromagram, keyOf, keyBetween, camelot, compatible, keyHue, keyName: code => NAMES[code] || '', cleanAnalysis });
+  return Object.freeze({ VERSION, WAVE_POINTS, CAMELOT_CODES, analyze, waveform, decodeWave, soundBounds, loudness, chromagram, keyOf, keyBetween, camelot, compatible, keyHue, keyName: code => NAMES[code] || '', cleanAnalysis });
 });

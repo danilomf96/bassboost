@@ -9,6 +9,7 @@
   const SMOOTH = 5; // frames in the energy window (25 ms)
   const MIN_BPM = 60, MAX_BPM = 200;
   const LOOP_BEATS = Object.freeze([1, 2, 4, 8, 16, 32, 64]);
+  const MIN_ATTACKS = 8, MIN_PROMINENCE = 8, FULL_PROMINENCE = 24; // what counts as a rhythm (see detect)
 
   // Onset strength: rises of log energy, full band plus a low band (kick drums weigh more).
   function onsetEnvelope(channels, sampleRate, maxSeconds = 120) {
@@ -82,13 +83,15 @@
   }
   function search(onset, bpms, phaseFor, step) {
     let best = { score: -Infinity };
+    const scores = [];
     for (const bpm of bpms) {
       const period = 60 / bpm * onset.fps;
       const [from, to] = phaseFor(period);
       const candidate = bestPhase(onset, period, from, to, step);
+      scores.push(candidate.score);
       if (candidate.score > best.score) best = { ...candidate, bpm, period };
     }
-    return best;
+    return { ...best, scores };
   }
   const range = (from, to, step) => { const values = []; for (let value = from; value <= to + 1e-9; value += step) values.push(Number(value.toFixed(4))); return values; };
 
@@ -102,6 +105,13 @@
     mean /= onset.length;
     if (!mean) return null;
     const coarse = search(onset, range(MIN_BPM, MAX_BPM, 0.5), period => [0, period], 1);
+    // Is there a rhythm at all? A pure tone has one attack (the start of the file) and white noise has attacks but no period; in both
+    // the best tempo barely beats the typical one. Real beats score 20 to 70 times the median candidate, noise up to ~13, a tone ~2.
+    const sorted = [...coarse.scores].sort((x, y) => x - y), median = sorted[sorted.length >> 1];
+    const prominence = coarse.score / Math.max(1e-12, Math.abs(median));
+    let attacks = 0;
+    for (let k = 1; k < onset.length - 1; k++) if (onset[k] > mean * 3 && onset[k] >= onset[k - 1] && onset[k] > onset[k + 1]) attacks++;
+    if (attacks < MIN_ATTACKS || prominence < MIN_PROMINENCE) return null;
     const fine = search(onset, range(coarse.bpm - 0.6, coarse.bpm + 0.6, 0.01), () => [coarse.phase - 3, coarse.phase + 3], 0.25);
     let result = fine;
     // Produced music is almost always on a whole BPM; keep it when the measurement agrees.
@@ -113,7 +123,8 @@
     return {
       bpm: Number(result.bpm.toFixed(2)),
       offset: Number((result.phase / onset.fps).toFixed(4)),
-      confidence: Math.max(0, Math.min(1, result.score / (mean * 4)))
+      // A weak rhythm (prominence between the minimum and FULL_PROMINENCE) lowers the confidence in proportion.
+      confidence: Math.max(0, Math.min(1, result.score / (mean * 4))) * Math.min(1, (prominence - MIN_PROMINENCE) / (FULL_PROMINENCE - MIN_PROMINENCE))
     };
   }
   const beatSeconds = bpm => 60 / bpm;
